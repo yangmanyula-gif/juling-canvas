@@ -1,0 +1,2438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>剧灵 AI · 自由画布高保真交互原型 V0.4</title>
+<style>
+  :root {
+    --bg-canvas: #0e1318;
+    --bg-panel: #131920;
+    --bg-panel-2: #19212a;
+    --bg-card: #1b222c;
+    --bg-slot: #242c37;
+    --bg-hover: #273240;
+    --border: #25303d;
+    --border-light: #334254;
+    --teal: #18c3d8;
+    --teal-dim: rgba(24, 195, 216, 0.16);
+    --teal-glow: rgba(24, 195, 216, 0.45);
+    --green: #22c55e;
+    --green-dim: rgba(34, 197, 94, 0.18);
+    --amber: #f59e0b;
+    --amber-dim: rgba(245, 158, 11, 0.18);
+    --red: #ef4444;
+    --red-dim: rgba(239, 68, 68, 0.18);
+    --text-1: #eef3f8;
+    --text-2: #9aa8b8;
+    --text-3: #647486;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-canvas); color: var(--text-1);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+  }
+  button, input, textarea, select {
+    font-family: inherit; color: inherit; outline: none; border: none; background: transparent;
+  }
+  input, textarea { user-select: text; }
+
+  /* ===== Top Header ===== */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 52px; z-index: 40;
+    background: #10161d; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+  }
+  .topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .brand {
+    display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px;
+    margin-right: 8px; letter-spacing: .5px;
+  }
+  .brand-badge {
+    width: 26px; height: 26px; border-radius: 7px;
+    background: linear-gradient(135deg, #18c3d8, #0ea5e9);
+    display: grid; place-items: center; font-size: 13px; color: #081218; font-weight: 800;
+  }
+  .pill-btn {
+    height: 32px; padding: 0 12px; border-radius: 8px;
+    background: var(--bg-panel-2); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    font-size: 12.5px; color: var(--text-1); transition: .15s;
+  }
+  .pill-btn:hover { background: var(--bg-hover); border-color: var(--border-light); }
+  .pill-btn.primary {
+    background: var(--teal); color: #071318; border-color: var(--teal); font-weight: 600;
+  }
+  .pill-btn.primary:hover { filter: brightness(1.08); }
+  .sync-status {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--green);
+    margin-right: 4px;
+  }
+  .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .avatar {
+    display: inline-flex; align-items: center; gap: 7px; padding: 3px 8px 3px 4px;
+    border-radius: 20px; background: var(--bg-panel-2); border: 1px solid var(--border);
+  }
+  .avatar-circle {
+    width: 24px; height: 24px; border-radius: 50%; background: var(--teal);
+    color: #071318; font-weight: 700; display: grid; place-items: center; font-size: 12px;
+  }
+  .ep-dropdown-wrap { position: relative; }
+  .dropdown-menu {
+    position: absolute; top: 38px; left: 0; min-width: 170px;
+    background: #17202a; border: 1px solid var(--border-light); border-radius: 10px;
+    padding: 5px; box-shadow: var(--shadow); z-index: 90; display: none;
+  }
+  .dropdown-menu.open { display: block; }
+  .dropdown-item {
+    padding: 8px 10px; border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; font-size: 12.5px;
+  }
+  .dropdown-item:hover { background: var(--bg-hover); }
+  .dropdown-item.active { background: var(--teal-dim); color: var(--teal); font-weight: 600; }
+
+  /* ===== Leftmost Rail ===== */
+  .rail {
+    position: fixed; top: 52px; left: 0; bottom: 0; width: 48px; z-index: 35;
+    background: #0f151b; border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; padding-top: 12px; gap: 8px;
+  }
+  .rail-btn {
+    width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center;
+    cursor: pointer; color: var(--text-2); transition: .15s; position: relative;
+  }
+  .rail-btn:hover { background: var(--bg-panel-2); color: var(--text-1); }
+  .rail-btn.active { background: var(--teal-dim); color: var(--teal); }
+  .rail-btn.active::before {
+    content: ""; position: absolute; left: -7px; top: 6px; bottom: 6px; width: 3px;
+    border-radius: 2px; background: var(--teal);
+  }
+
+  /* ===== Left Resource Sidebar ===== */
+  .sidebar {
+    position: fixed; top: 62px; left: 58px; bottom: 54px; width: 264px; z-index: 30;
+    background: rgba(19, 25, 32, 0.96); border: 1px solid var(--border); border-radius: 12px;
+    display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow);
+    transition: transform .2s ease, opacity .2s ease;
+  }
+  .sidebar.collapsed { transform: translateX(-290px); opacity: 0; pointer-events: none; }
+  .sidebar-expand-btn {
+    position: fixed; top: 62px; left: 58px; z-index: 29; height: 34px; padding: 0 12px;
+    border-radius: 8px; background: var(--bg-panel); border: 1px solid var(--border);
+    display: none; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px;
+    box-shadow: var(--shadow);
+  }
+  .sidebar-expand-btn.visible { display: inline-flex; }
+  .sidebar-head {
+    padding: 12px 12px 8px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .sidebar-title { font-weight: 600; font-size: 13.5px; }
+  .icon-btn {
+    width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center;
+    cursor: pointer; color: var(--text-2);
+  }
+  .icon-btn:hover { background: var(--bg-hover); color: var(--text-1); }
+  .sidebar-tabs {
+    display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; gap: 16px;
+  }
+  .sidebar-tab {
+    padding: 7px 0; font-size: 12.5px; color: var(--text-2); cursor: pointer; position: relative;
+  }
+  .sidebar-tab.active { color: var(--text-1); font-weight: 600; }
+  .sidebar-tab.active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    background: var(--teal); border-radius: 2px;
+  }
+  .sidebar-search {
+    margin: 10px 12px 8px; height: 32px; background: #0f141a; border: 1px solid var(--border);
+    border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 6px;
+  }
+  .sidebar-search input { width: 100%; font-size: 12px; }
+  .filter-pills { display: flex; gap: 6px; padding: 0 12px 8px; }
+  .filter-pill {
+    flex: 1; height: 26px; border-radius: 6px; background: var(--bg-panel-2);
+    border: 1px solid var(--border); font-size: 11.5px; color: var(--text-2); cursor: pointer;
+  }
+  .filter-pill.active { background: var(--teal-dim); border-color: var(--teal); color: var(--teal); font-weight: 600; }
+  .sidebar-body { flex: 1; overflow-y: auto; padding: 4px 12px 12px; }
+  .sidebar-body::-webkit-scrollbar { width: 5px; }
+  .sidebar-body::-webkit-scrollbar-thumb { background: #293544; border-radius: 4px; }
+  .lib-group-title {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 2px 6px; font-size: 12px; color: var(--text-2); font-weight: 600; cursor: pointer;
+  }
+  .lib-sub-title {
+    font-size: 11.5px; color: var(--text-1); font-weight: 500; margin: 6px 0 5px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .lib-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 8px; }
+  .lib-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px; cursor: pointer; transition: .15s; position: relative;
+  }
+  .lib-card:hover { border-color: var(--teal); transform: translateY(-1px); }
+  .lib-thumb {
+    width: 100%; aspect-ratio: 4/3; border-radius: 5px; overflow: hidden;
+    background: var(--bg-slot); display: grid; place-items: center; position: relative;
+  }
+  .lib-name {
+    font-size: 11px; color: var(--text-2); margin-top: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mini-badge {
+    position: absolute; top: 4px; left: 4px; font-size: 9.5px; padding: 1px 5px;
+    border-radius: 4px; font-weight: 600; backdrop-filter: blur(4px);
+  }
+  .badge-final { background: rgba(22, 163, 74, 0.9); color: #fff; }
+  .badge-default { background: rgba(71, 85, 105, 0.88); color: #e2e8f0; }
+  .badge-empty { background: rgba(30, 41, 59, 0.85); color: #94a3b8; }
+  .badge-gen { background: rgba(245, 158, 11, 0.9); color: #111; }
+
+  /* ===== Canvas Viewport ===== */
+  .canvas-stage {
+    position: fixed; top: 52px; left: 48px; right: 0; bottom: 0;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(#26313d 1.1px, transparent 1.1px);
+    background-size: 24px 24px;
+    overflow: hidden; cursor: default;
+  }
+  .canvas-stage.pan-mode { cursor: grab; }
+  .canvas-stage.pan-mode:active { cursor: grabbing; }
+  .canvas-stage.pick-mode {
+    box-shadow: inset 0 0 0 3px var(--amber);
+    cursor: crosshair;
+  }
+  .pick-banner {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 60;
+    background: var(--amber); color: #111827; font-weight: 700; font-size: 12.5px;
+    padding: 7px 14px; border-radius: 8px; display: none; align-items: center; gap: 10px;
+    box-shadow: var(--shadow);
+  }
+  .pick-banner.visible { display: inline-flex; }
+  .pick-banner button {
+    width: 20px; height: 20px; border-radius: 50%; background: rgba(0,0,0,.15);
+    cursor: pointer; font-weight: 700;
+  }
+
+  .canvas-world {
+    position: absolute; top: 0; left: 0; width: 4000px; height: 3000px;
+    transform-origin: 0 0;
+  }
+  svg.wires-layer {
+    position: absolute; top: 0; left: 0; width: 4000px; height: 3000px;
+    pointer-events: none; overflow: visible; z-index: 5;
+  }
+  .wire-path {
+    fill: none; stroke: #475569; stroke-width: 2; opacity: 0.32;
+    transition: stroke .15s, opacity .15s, stroke-width .15s;
+    pointer-events: stroke; cursor: pointer;
+  }
+  .wire-path.active, .wire-path:hover {
+    stroke: var(--teal); opacity: 1; stroke-width: 2.6;
+    filter: drop-shadow(0 0 5px rgba(24, 195, 216, 0.5));
+  }
+  .wire-path.selected { stroke: var(--amber); opacity: 1; stroke-width: 3; }
+  .wire-temp {
+    fill: none; stroke: var(--teal); stroke-width: 2.4; stroke-dasharray: 6 5;
+    pointer-events: none;
+  }
+  .wire-delete-btn {
+    position: absolute; z-index: 25; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--red); color: #fff; font-weight: 700; font-size: 13px;
+    display: none; place-items: center; cursor: pointer; transform: translate(-50%, -50%);
+    box-shadow: 0 2px 10px rgba(0,0,0,.5);
+  }
+  .wire-delete-btn.visible { display: grid; }
+
+  /* ===== Nodes ===== */
+  .node-group {
+    position: absolute; z-index: 10;
+    background: rgba(24, 31, 40, 0.94); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px; min-width: 220px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .node-group:hover { border-color: var(--border-light); }
+  .node-group.drop-valid { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal-glow); }
+  .node-group.drop-invalid { border-color: var(--red); box-shadow: 0 0 0 2px var(--red-dim); }
+  .node-group-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px; cursor: grab; padding: 2px 2px;
+  }
+  .node-group-head:active { cursor: grabbing; }
+  .node-title-wrap { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; }
+  .shot-num {
+    padding: 1px 6px; border-radius: 4px; background: var(--teal-dim); color: var(--teal);
+    font-size: 11px; font-weight: 700;
+  }
+  .scope-tag {
+    font-size: 10px; padding: 1px 5px; border-radius: 4px;
+    background: rgba(148, 163, 184, 0.14); color: var(--text-2); font-weight: 500;
+  }
+  .node-title-input {
+    background: #0b1117; border: 1.5px solid var(--teal); border-radius: 5px;
+    padding: 3px 7px; font-size: 12.5px; width: 140px; color: var(--text-1);
+    box-shadow: 0 0 0 3px var(--teal-dim);
+  }
+  .node-title-input.error {
+    border-color: var(--red); box-shadow: 0 0 0 3px var(--red-dim);
+  }
+  .node-group.unnamed-draft {
+    border-color: rgba(239, 68, 68, 0.7);
+  }
+  .unnamed-pill {
+    font-size: 10px; padding: 1px 6px; border-radius: 4px;
+    background: var(--red-dim); color: #fca5a5; cursor: pointer;
+  }
+
+  /* Design Row / Storyboard Slot */
+  .design-row {
+    background: rgba(31, 39, 50, 0.85); border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 9px; padding: 8px; margin-bottom: 8px; position: relative;
+  }
+  .design-row:last-child { margin-bottom: 0; }
+  .row-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--text-2); margin-bottom: 6px;
+  }
+  .row-cards { display: flex; gap: 8px; align-items: flex-start; flex-wrap: nowrap; }
+  .collapse-pill {
+    font-size: 10.5px; padding: 1px 6px; border-radius: 4px;
+    background: var(--bg-hover); color: var(--teal); cursor: pointer;
+  }
+
+  /* Individual Media Item Card */
+  .media-card {
+    position: relative; width: 176px; border-radius: 8px;
+    background: var(--bg-slot); border: 1.5px solid transparent;
+    cursor: pointer; transition: border-color .15s, box-shadow .15s;
+  }
+  .media-card.wide { width: 186px; }
+  .media-card:hover { border-color: #4b5e74; }
+  .media-card.selected {
+    border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal-dim);
+  }
+  .media-card.pick-highlight, .standalone-node.pick-highlight {
+    border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber-dim);
+  }
+  .media-card.pick-checked, .standalone-node.pick-checked {
+    border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-glow);
+  }
+  .pick-overlay {
+    position: absolute; inset: 0; background: rgba(14, 19, 24, 0.58);
+    display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 600;
+    backdrop-filter: blur(1px); z-index: 6; border-radius: 6px;
+  }
+  .submit-btn.locked {
+    background: #334155; color: #94a3b8; cursor: not-allowed; transform: none !important;
+  }
+  .media-card.drop-valid { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-glow); }
+  .media-card.drop-invalid { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-dim); }
+  .media-visual {
+    width: 100%; height: 108px; border-radius: 6.5px; overflow: hidden;
+    display: grid; place-items: center; position: relative;
+    background: #28313d;
+  }
+  .media-visual.tall { height: 144px; }
+  .media-visual.audio { height: 74px; background: #161e27; padding: 8px 10px; }
+  .media-empty {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    color: var(--text-3); font-size: 11.5px;
+  }
+  .media-generating {
+    display: flex; flex-direction: column; align-items: center; gap: 7px;
+    color: var(--amber); font-size: 12px; font-weight: 500;
+  }
+  .spinner {
+    width: 20px; height: 20px; border: 2px solid rgba(245, 158, 11, 0.25);
+    border-top-color: var(--amber); border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .play-overlay {
+    position: absolute; width: 32px; height: 32px; border-radius: 50%;
+    background: rgba(0, 0, 0, 0.58); border: 1px solid rgba(255,255,255,0.28);
+    display: grid; place-items: center; color: #fff; font-size: 12px;
+  }
+  .card-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 6px; font-size: 10.5px; color: var(--text-2);
+  }
+  .preset-dot {
+    font-size: 10px; padding: 1px 5px; border-radius: 4px;
+    background: rgba(24, 195, 216, 0.14); color: var(--teal);
+  }
+
+  /* Left & Right + Connection Ports */
+  .port {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #10252d; border: 1.5px solid var(--teal); color: var(--teal);
+    display: grid; place-items: center; font-size: 15px; font-weight: 700; line-height: 1;
+    cursor: crosshair; z-index: 20; opacity: 0; transition: opacity .15s, transform .15s, background .15s;
+    box-shadow: 0 0 10px rgba(24, 195, 216, 0.35);
+  }
+  .port-left { left: -12px; }
+  .port-right { right: -12px; }
+  .media-card:hover .port,
+  .media-card.selected .port,
+  .standalone-node:hover .port,
+  .standalone-node.selected .port { opacity: 1; }
+  .port:hover { transform: translateY(-50%) scale(1.18); background: var(--teal); color: #071318; }
+  .port.disabled {
+    border-color: #475569; color: #64748b; background: #1e293b;
+    cursor: not-allowed; box-shadow: none;
+  }
+  .port.disabled:hover { transform: translateY(-50%); background: #1e293b; color: #64748b; }
+
+  /* Standalone Reference Nodes (Uploaded Audio/Image/Video) */
+  .standalone-node {
+    position: absolute; z-index: 10; width: 178px;
+    background: rgba(24, 31, 40, 0.94); border: 1.5px solid var(--border);
+    border-radius: 10px; padding: 6px; box-shadow: 0 8px 20px rgba(0,0,0,.38);
+    cursor: grab; transition: border-color .15s;
+  }
+  .standalone-node:active { cursor: grabbing; }
+  .standalone-node:hover { border-color: var(--border-light); }
+  .standalone-node.selected { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal-dim); }
+  .standalone-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--text-2); margin-bottom: 5px; padding: 0 2px;
+  }
+  .verified-tick { color: var(--teal); font-weight: 700; }
+
+  /* Floating Card Action Bar */
+  .node-toolbar {
+    position: absolute; z-index: 45; transform: translate(-50%, -100%);
+    background: #17202b; border: 1px solid var(--border-light); border-radius: 9px;
+    padding: 4px; display: none; align-items: center; gap: 2px; box-shadow: var(--shadow);
+    white-space: nowrap;
+  }
+  .node-toolbar.visible { display: inline-flex; }
+  .nt-btn {
+    padding: 5px 9px; border-radius: 6px; font-size: 12px; color: var(--text-1);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .nt-btn:hover { background: var(--bg-hover); }
+  .nt-btn.active { color: var(--green); background: var(--green-dim); }
+
+  /* ===== Bottom Prompt Editor ===== */
+  .prompt-dock {
+    position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); z-index: 42;
+    width: min(680px, calc(100vw - 360px));
+    background: rgba(23, 30, 39, 0.97); border: 1px solid var(--border-light);
+    border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow);
+    display: none; flex-direction: column; gap: 8px; backdrop-filter: blur(12px);
+  }
+  .prompt-dock.visible { display: flex; }
+  .prompt-dock.expanded {
+    width: min(860px, calc(100vw - 120px));
+    height: 440px;
+  }
+  .dock-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .ref-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; }
+  .ref-chip-thumb {
+    width: 38px; height: 38px; border-radius: 6px; border: 1px solid var(--border-light);
+    overflow: hidden; position: relative; background: var(--bg-slot); cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .ref-chip-thumb .rm {
+    position: absolute; top: 1px; right: 1px; width: 14px; height: 14px; border-radius: 50%;
+    background: rgba(0,0,0,.78); color: #fff; font-size: 10px; display: none; place-items: center;
+  }
+  .ref-chip-thumb:hover .rm { display: grid; }
+  .ref-add-btn {
+    width: 38px; height: 38px; border-radius: 6px; border: 1px dashed var(--border-light);
+    background: var(--bg-panel-2); color: var(--text-2); font-size: 18px;
+    display: grid; place-items: center; cursor: pointer; position: relative;
+  }
+  .ref-add-btn:hover { border-color: var(--teal); color: var(--teal); }
+  .dock-top-right { display: flex; align-items: center; gap: 6px; position: relative; }
+
+  /* Prompt Preset Tabs (图2: 未使用 / 已使用 / 预设) */
+  .preset-pills {
+    display: inline-flex; background: #0f151c; border: 1px solid var(--border);
+    border-radius: 8px; padding: 2px; gap: 2px;
+  }
+  .preset-tab {
+    padding: 4px 8px; border-radius: 6px; font-size: 11.5px; color: var(--text-2);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .preset-tab:hover { color: var(--text-1); background: rgba(255,255,255,.04); }
+  .preset-tab.active { background: var(--teal-dim); color: var(--teal); font-weight: 600; }
+  .preset-count {
+    font-size: 10px; padding: 0 4px; border-radius: 8px;
+    background: rgba(255,255,255,.09); color: var(--text-1);
+  }
+  .preset-popover {
+    position: absolute; right: 0; bottom: 42px; width: 390px; max-height: 310px;
+    background: #161f29; border: 1px solid var(--border-light); border-radius: 12px;
+    box-shadow: var(--shadow); z-index: 80; display: none; flex-direction: column; overflow: hidden;
+  }
+  .preset-popover.open { display: flex; }
+  .preset-pop-head {
+    padding: 9px 12px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 12px;
+  }
+  .preset-pop-hint { font-size: 11px; color: var(--text-3); }
+  .preset-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .preset-card {
+    background: var(--bg-panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; cursor: pointer; transition: .15s;
+  }
+  .preset-card:hover { border-color: var(--teal); background: var(--bg-hover); }
+  .preset-card-top {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;
+    font-size: 12px; font-weight: 600;
+  }
+  .preset-card-text {
+    font-size: 11.5px; color: var(--text-2); line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  /* Prompt Editor Box + @ Mentions */
+  .prompt-box-wrap {
+    position: relative; flex: 1; display: flex; flex-direction: column;
+    background: #0f151c; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+  }
+  .prompt-target-line {
+    font-size: 11px; color: var(--text-3); margin-bottom: 4px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .mention-bar {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 5px;
+  }
+  .mention-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px;
+    background: #1d2a38; border: 1px solid #2e4257; color: #bfefff; font-size: 11.5px;
+    cursor: pointer; position: relative;
+  }
+  .mention-chip:hover { border-color: var(--teal); }
+  .prompt-textarea {
+    width: 100%; min-height: 76px; flex: 1; resize: none;
+    font-size: 12.5px; line-height: 1.55; color: var(--text-1);
+  }
+  .dock-bottom {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .param-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .param-select {
+    height: 28px; padding: 0 9px; border-radius: 7px;
+    background: var(--bg-panel-2); border: 1px solid var(--border);
+    font-size: 12px; color: var(--text-1); cursor: pointer;
+  }
+  .submit-btn {
+    width: 32px; height: 32px; border-radius: 50%; background: var(--teal);
+    color: #061318; font-size: 16px; font-weight: 800; display: grid; place-items: center;
+    cursor: pointer; transition: .15s;
+  }
+  .submit-btn:hover { filter: brightness(1.1); transform: scale(1.05); }
+
+  /* ===== Bottom Center & Left Floating Controls ===== */
+  .bottom-center-bar {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 38;
+    background: rgba(19, 25, 32, 0.96); border: 1px solid var(--border-light);
+    border-radius: 12px; padding: 4px; display: inline-flex; align-items: center; gap: 4px;
+    box-shadow: var(--shadow);
+  }
+  .tool-btn {
+    height: 30px; padding: 0 11px; border-radius: 8px; font-size: 12px; color: var(--text-2);
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  }
+  .tool-btn:hover { color: var(--text-1); background: var(--bg-hover); }
+  .tool-btn.active { background: var(--bg-hover); color: var(--text-1); font-weight: 600; }
+  .tool-btn.teal-add {
+    background: var(--teal); color: #071318; font-weight: 800; font-size: 16px; padding: 0 12px;
+  }
+  .bar-divider { width: 1px; height: 18px; background: var(--border); margin: 0 3px; }
+  .view-toggle {
+    display: inline-flex; background: #0f151c; border-radius: 8px; padding: 2px; gap: 2px;
+  }
+  .view-opt {
+    height: 26px; padding: 0 9px; border-radius: 6px; font-size: 11.5px; color: var(--text-2);
+    cursor: pointer;
+  }
+  .view-opt.active { background: var(--teal-dim); color: var(--teal); font-weight: 600; }
+
+  .zoom-bar {
+    position: fixed; left: 58px; bottom: 14px; z-index: 38;
+    background: rgba(19, 25, 32, 0.96); border: 1px solid var(--border);
+    border-radius: 10px; padding: 3px 6px; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .zoom-bar button {
+    width: 24px; height: 24px; border-radius: 6px; cursor: pointer; color: var(--text-2);
+  }
+  .zoom-bar button:hover { background: var(--bg-hover); color: var(--text-1); }
+
+  /* ===== Context & Port Popover Menus ===== */
+  .ctx-menu {
+    position: fixed; z-index: 85; min-width: 170px;
+    background: #17202b; border: 1px solid var(--border-light); border-radius: 10px;
+    padding: 5px; box-shadow: var(--shadow); display: none;
+  }
+  .ctx-menu.open { display: block; }
+  .ctx-title { font-size: 11px; color: var(--text-3); padding: 4px 8px 6px; }
+  .ctx-item {
+    padding: 7px 10px; border-radius: 6px; font-size: 12.5px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    position: relative;
+  }
+  .ctx-item:hover { background: var(--bg-hover); }
+  .ctx-sub {
+    position: absolute; left: calc(100% + 6px); top: -4px; min-width: 120px;
+    background: #17202b; border: 1px solid var(--border-light); border-radius: 10px;
+    padding: 5px; box-shadow: var(--shadow); display: none;
+  }
+  .ctx-item:hover .ctx-sub { display: block; }
+
+  /* ===== Modals (Resource Picker, Continuous Play, Confirm) ===== */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 95;
+    display: none; place-items: center; backdrop-filter: blur(3px);
+  }
+  .modal-mask.open { display: grid; }
+  .modal {
+    background: #141b23; border: 1px solid var(--border-light); border-radius: 14px;
+    box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
+  }
+  .modal-head {
+    padding: 13px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-weight: 600;
+  }
+  .modal-body { padding: 14px 16px; overflow-y: auto; flex: 1; }
+  .modal-foot {
+    padding: 10px 16px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  }
+  .picker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .picker-card {
+    background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 9px;
+    padding: 6px; cursor: pointer; transition: .15s;
+  }
+  .picker-card.picked { border-color: var(--teal); background: var(--teal-dim); }
+
+  /* Toast */
+  .toast-wrap {
+    position: fixed; top: 64px; right: 20px; z-index: 100;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast {
+    background: #19232f; border: 1px solid var(--border-light); border-left: 3px solid var(--teal);
+    padding: 9px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: var(--shadow);
+    animation: fadeIn .2s ease;
+  }
+  .toast.error { border-left-color: var(--red); }
+  .toast.warn { border-left-color: var(--amber); }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Helper tip badge */
+  .demo-hint {
+    position: fixed; top: 62px; right: 16px; z-index: 28;
+    background: rgba(19, 25, 32, 0.9); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px; font-size: 11.5px; color: var(--text-2);
+    line-height: 1.55; max-width: 280px;
+  }
+  .demo-hint b { color: var(--teal); }
+</style>
+</head>
+<body>
+
+<!-- ===== Top Navigation ===== -->
+<header class="topbar">
+  <div class="topbar-left">
+    <div class="brand">
+      <div class="brand-badge">灵</div>
+      <span>剧灵 AI</span>
+    </div>
+    <button class="pill-btn primary" onclick="toast('项目「圣愈法师」为当前活跃项目，人物/场景/道具资产全剧共用')">
+      当前项目：圣愈法师 ▾
+    </button>
+    <div class="ep-dropdown-wrap">
+      <button class="pill-btn" id="epBtn" onclick="toggleEpMenu()">
+        <span id="epLabel">剧集：第 32 集</span> ▾
+      </button>
+      <div class="dropdown-menu" id="epMenu">
+        <div class="dropdown-item" data-ep="ep1" onclick="switchEpisode('ep1')">
+          <span>第 1 集</span><span style="font-size:11px;color:var(--text-3)">2 分镜组</span>
+        </div>
+        <div class="dropdown-item active" data-ep="ep32" onclick="switchEpisode('ep32')">
+          <span>第 32 集</span><span style="font-size:11px;color:var(--text-3)">2 分镜组</span>
+        </div>
+      </div>
+    </div>
+    <button class="pill-btn" onclick="openPlayModal()">▶ 连续播放</button>
+  </div>
+  <div class="topbar-right">
+    <span class="sync-status"><span class="sync-dot"></span>实时同步中</span>
+    <button class="pill-btn" onclick="toast('已按当前集各分镜组主选（无主选则提示缺项）发起整集打包下载')">⬇ 整集下载</button>
+    <button class="pill-btn primary" onclick="toast('当前集布局与所有节点草稿已保存')">💾 保存</button>
+    <div class="avatar">
+      <div class="avatar-circle">A</div>
+      <span style="font-size:12px">制作人-阿明</span>
+    </div>
+  </div>
+</header>
+
+<!-- ===== Leftmost Icon Rail ===== -->
+<nav class="rail">
+  <div class="rail-btn" title="列表模式（同源数据往返）" onclick="toast('切回列表模式时自动保存当前节点草稿，资产版本与分镜主选完全同源')">☰</div>
+  <div class="rail-btn active" title="自由画布">⊞</div>
+  <div class="rail-btn" title="资源库" onclick="toggleSidebar()">📁</div>
+  <div class="rail-btn" title="审核素材" onclick="toast('审核素材：图片/视频上传审核与资产定稿状态同步回画布')">☑</div>
+</nav>
+
+<!-- ===== Left Collapsible Sidebar ===== -->
+<button class="sidebar-expand-btn" id="sidebarExpandBtn" onclick="toggleSidebar()">📁 资源库</button>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-head">
+    <span class="sidebar-title">资源库 <span style="font-size:11px;color:var(--text-3);font-weight:400">全剧资产共用</span></span>
+    <button class="icon-btn" title="收起资源库" onclick="toggleSidebar()">◧</button>
+  </div>
+  <div class="sidebar-tabs">
+    <div class="sidebar-tab active" data-tab="gen" onclick="switchSidebarTab('gen')">生成资源</div>
+    <div class="sidebar-tab" data-tab="upload" onclick="switchSidebarTab('upload')">团队上传</div>
+  </div>
+  <div class="sidebar-search">
+    <span style="color:var(--text-3)">🔍</span>
+    <input id="libSearch" placeholder="搜索资产库..." oninput="renderSidebar()" />
+  </div>
+  <div class="filter-pills" id="libFilterPills">
+    <button class="filter-pill active" data-filter="all" onclick="setLibFilter('all')">全部</button>
+    <button class="filter-pill" data-filter="image" onclick="setLibFilter('image')">图片</button>
+    <button class="filter-pill" data-filter="video" onclick="setLibFilter('video')">视频</button>
+  </div>
+  <div class="sidebar-body" id="sidebarBody"></div>
+</aside>
+
+<!-- ===== Canvas Viewport ===== -->
+<main class="canvas-stage" id="canvasStage">
+  <div class="pick-banner" id="pickBanner">
+    <span id="pickBannerText">🎯 在画布中多选素材（已选 0 项 · 选完请点击右侧关闭后再生成）</span>
+    <button style="width:auto;padding:0 10px;border-radius:6px;height:24px;font-size:12px" onclick="exitPickMode()">完成并关闭 ×</button>
+  </div>
+
+  <div class="demo-hint" id="demoHint">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <b style="font-size:12px">交互体验指引</b>
+      <button style="cursor:pointer;color:var(--text-3)" onclick="document.getElementById('demoHint').style.display='none'">×</button>
+    </div>
+    • <b>左 `+`</b>：点击选参考 / 向左拖线连上游<br/>
+    • <b>右 `+`</b>：点击下游新建 / 向右拖线连目标<br/>
+    • <b>双击空白</b>：新建人物/场景/道具/分镜组<br/>
+    • <b>选视频节点</b>：体验底部 <b>未使用 / 已使用 / 预设</b> 提示词流转<br/>
+    • <b>底栏视图</b>：切换 <b>全部版本 / 仅看定稿·主选</b>
+  </div>
+
+  <div class="canvas-world" id="canvasWorld">
+    <svg class="wires-layer" id="wiresSvg"></svg>
+    <button class="wire-delete-btn" id="wireDeleteBtn" title="断开此参考连线" onclick="deleteSelectedWire()">×</button>
+    <div id="nodesLayer"></div>
+  </div>
+</main>
+
+<!-- ===== Floating Node Action Toolbar ===== -->
+<div class="node-toolbar" id="nodeToolbar"></div>
+
+<!-- ===== Bottom Floating Prompt Editor ===== -->
+<section class="prompt-dock" id="promptDock">
+  <div class="dock-top">
+    <div class="ref-strip" id="refStrip"></div>
+    <div class="dock-top-right">
+      <!-- 图2：未使用 / 已使用 / 预设（仅视频节点显示） -->
+      <div class="preset-pills" id="presetPills" style="display:none">
+        <button class="preset-tab" data-ptab="unused" onclick="togglePresetPopover('unused')">
+          未使用 <span class="preset-count" id="cntUnused">0</span>
+        </button>
+        <button class="preset-tab" data-ptab="used" onclick="togglePresetPopover('used')">
+          已使用 <span class="preset-count" id="cntUsed">0</span>
+        </button>
+        <button class="preset-tab" data-ptab="preset" onclick="togglePresetPopover('preset')">
+          预设 <span class="preset-count" id="cntPreset">0</span>
+        </button>
+      </div>
+      <button class="icon-btn" title="放大/收起编辑区" onclick="toggleDockExpand()">⤢</button>
+
+      <!-- Preset Popover -->
+      <div class="preset-popover" id="presetPopover">
+        <div class="preset-pop-head">
+          <strong id="presetPopTitle">系统预设提示词</strong>
+          <span class="preset-pop-hint" id="presetPopHint">点击导入后编辑即进入「未使用」</span>
+        </div>
+        <div class="preset-list" id="presetList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="prompt-box-wrap">
+    <div class="prompt-target-line">
+      <span id="dockTargetName">当前目标：-</span>
+      <span id="dockDraftState" style="color:var(--teal)"></span>
+    </div>
+    <div class="mention-bar" id="mentionBar"></div>
+    <textarea class="prompt-textarea" id="promptInput" placeholder="输入提示词，输入 @ 可快速引用项目资产..." oninput="onPromptEdit()"></textarea>
+  </div>
+
+  <div class="dock-bottom">
+    <div class="param-group" id="paramGroup"></div>
+    <button class="submit-btn" id="submitGenBtn" title="提交生成" onclick="submitGeneration()">↑</button>
+  </div>
+</section>
+
+<!-- ===== Bottom Left Zoom Controls ===== -->
+<div class="zoom-bar">
+  <button onclick="setZoom(state.zoom - 0.1)">−</button>
+  <span id="zoomText" style="min-width:38px;text-align:center;font-size:12px">100%</span>
+  <button onclick="setZoom(state.zoom + 0.1)">+</button>
+  <button title="适配画布视口" onclick="fitViewport()">⊞</button>
+</div>
+
+<!-- ===== Bottom Center Tool & View Switch Bar ===== -->
+<div class="bottom-center-bar">
+  <button class="tool-btn teal-add" title="新建节点" onclick="openCreateMenuAtCenter(event)">+</button>
+  <button class="tool-btn active" id="toolSelect" onclick="setTool('select')">↖ 选择</button>
+  <button class="tool-btn" id="toolPan" onclick="setTool('pan')">✋ 平移</button>
+  <div class="bar-divider"></div>
+  <div class="view-toggle" title="仅看定稿·主选：无手动定稿时自动兜底展示最新有效版本，不显示空白">
+    <button class="view-opt active" id="viewAll" onclick="setViewMode('all')">全部版本</button>
+    <button class="view-opt" id="viewFinal" onclick="setViewMode('final')">仅看定稿·主选</button>
+  </div>
+</div>
+
+<!-- ===== Context / Port Menus ===== -->
+<div class="ctx-menu" id="ctxMenu"></div>
+
+<!-- ===== Resource Picker Modal (图: 添加资产弹窗) ===== -->
+<div class="modal-mask" id="pickerModal">
+  <div class="modal" style="width:740px;max-height:78vh">
+    <div class="modal-head">
+      <span>从资源库添加参考素材</span>
+      <button class="icon-btn" onclick="closePickerModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;justify-content:space-between;margin-bottom:12px;align-items:center">
+        <div style="display:flex;gap:8px">
+          <button class="filter-pill active" style="padding:0 12px;flex:none">生成资源</button>
+          <button class="filter-pill" style="padding:0 12px;flex:none">团队上传</button>
+        </div>
+        <span style="font-size:12px;color:var(--text-3)">点击多选已生成/已过审素材</span>
+      </div>
+      <div class="picker-grid" id="pickerGrid"></div>
+    </div>
+    <div class="modal-foot">
+      <span id="pickerCount" style="margin-right:auto;font-size:12px;color:var(--text-2)">已选 0 项</span>
+      <button class="pill-btn" onclick="closePickerModal()">取消</button>
+      <button class="pill-btn primary" onclick="confirmPickerModal()">添加到参考</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Continuous Playback Modal (图: 连续播放) ===== -->
+<div class="modal-mask" id="playModal">
+  <div class="modal" style="width:820px;height:520px">
+    <div class="modal-head">
+      <span id="playModalTitle">连续播放</span>
+      <button class="icon-btn" onclick="closePlayModal()">×</button>
+    </div>
+    <div class="modal-body" style="display:flex;gap:14px;padding:0;overflow:hidden">
+      <div id="playShotList" style="width:240px;border-right:1px solid var(--border);overflow-y:auto;padding:10px"></div>
+      <div style="flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:20px;background:#0a0e13">
+        <div id="playStage" style="width:100%;height:320px;border-radius:10px;background:#161e28;display:grid;place-items:center;position:relative;overflow:hidden"></div>
+        <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+          <button class="pill-btn" onclick="stepPlay(-1)">⏮ 上一组</button>
+          <button class="pill-btn primary" onclick="toast('正在按本集分镜主选顺序连续播放')">▶ 播放本集</button>
+          <button class="pill-btn" onclick="stepPlay(1)">⏭ 下一组</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Overwrite Confirm Modal ===== -->
+<div class="modal-mask" id="confirmModal">
+  <div class="modal" style="width:400px">
+    <div class="modal-head">
+      <span>当前提示词框已有内容</span>
+      <button class="icon-btn" onclick="closeConfirmModal()">×</button>
+    </div>
+    <div class="modal-body" style="font-size:12.5px;color:var(--text-2);line-height:1.6">
+      导入所选提示词会覆盖你当前正在编辑的内容，请选择处理方式：
+    </div>
+    <div class="modal-foot">
+      <button class="pill-btn" onclick="closeConfirmModal()">取消</button>
+      <button class="pill-btn" onclick="applyPendingPrompt('append')">追加到末尾</button>
+      <button class="pill-btn primary" onclick="applyPendingPrompt('replace')">覆盖当前内容</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+/* ================= Stylized Offline Visual Thumbnails ================= */
+function makeArt(kind, label, c1, c2) {
+  const icon = kind === 'video' ? '🎬' : kind === 'audio' ? '🎵' : kind === 'scene' ? '🏔️' : kind === 'prop' ? '⚔️' : '👤';
+  return `
+    <div style="width:100%;height:100%;background:linear-gradient(135deg,${c1},${c2});display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;text-align:center;position:relative">
+      <div style="font-size:26px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))">${icon}</div>
+      <div style="font-size:11px;color:rgba(255,255,255,.92);margin-top:4px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.6)">${label}</div>
+    </div>`;
+}
+
+function makeAudioArt(duration) {
+  let bars = '';
+  const heights = [12, 24, 18, 34, 28, 14, 38, 26, 20, 32, 16, 28, 36, 22, 14, 30, 18, 24, 12];
+  heights.forEach(h => {
+    bars += `<span style="width:3px;height:${h}px;background:#6ee7f5;border-radius:2px;opacity:.85"></span>`;
+  });
+  return `
+    <div style="width:100%;display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;align-items:center;justify-content:center;gap:3px;height:40px">${bars}</div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:#9aa8b8">
+        <span>00:00:0${duration}</span><span>▶</span>
+      </div>
+    </div>`;
+}
+
+/* ================= Application State ================= */
+const state = {
+  episode: 'ep32',
+  tool: 'select',
+  viewMode: 'all', // 'all' | 'final'
+  zoom: 0.92,
+  panX: 300,
+  panY: 44,
+  sidebarTab: 'gen',
+  libFilter: 'all',
+  selectedItemId: 'shot1_v1', // selected media card id
+  selectedWireIdx: null,
+  pickModeFor: null,
+  pickSelected: [],
+  activePresetTab: null, // 'unused' | 'used' | 'preset'
+  expandedRows: {},
+  pendingPromptAction: null,
+  editingAssetId: null,
+
+  // Project-wide shared assets (same across all episodes!)
+  projectAssets: [
+    {
+      id: 'asset_wolfking', type: 'character', name: '狼王', x: 350, y: 40,
+      rows: [
+        {
+          id: 'row_wk_base', name: '基础形象',
+          items: [
+            { id: 'img_wk_base_1', label: '基础形象', status: 'done', isFinal: true, c1: '#3b241c', c2: '#7c3f2c', prompt: '水平正视全身立绘，深棕色微卷长发，冷峻眼神，深墨绿色风衣，2K高清。', model: 'Nano Banana Pro', ratio: '1:1 · 高清2K' }
+          ]
+        },
+        {
+          id: 'row_wk_form1', name: '形象1',
+          items: [
+            { id: 'img_wk_f1_1', label: '图片节点(01)', status: 'done', isFinal: true, c1: '#232736', c2: '#5a3548', prompt: '狼王战甲形态三视图，暗红披风，银色肩甲，电影质感。', model: 'Nano Banana Pro', ratio: '16:9 · 高清2K' },
+            { id: 'img_wk_f1_2', label: '图片节点(02)', status: 'done', isFinal: false, c1: '#24343b', c2: '#4d656e', prompt: '狼王礼服试稿版本，暗银纹饰，高清写实。', model: 'Nano Banana Pro', ratio: '16:9 · 高清2K' }
+          ]
+        },
+        {
+          id: 'row_wk_form2', name: '形象2',
+          items: [
+            { id: 'img_wk_f2_1', label: '形象2', status: 'empty', isFinal: false, prompt: '狼王变身狼魂形态，暗红毛发与银白月光边缘光。', model: 'Nano Banana Pro', ratio: '16:9 · 高清2K' }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'asset_princess', type: 'character', name: '银狼公主', x: 770, y: 40,
+      rows: [
+        {
+          id: 'row_pr_base', name: '基础形象',
+          items: [
+            { id: 'img_pr_base_1', label: '基础形象', status: 'done', isFinal: false, c1: '#3a3442', c2: '#7a6f82', prompt: '银白长发女性特写，清冷眼神，柔和轮廓光，电影级写实。', model: 'Nano Banana Pro', ratio: '1:1 · 高清2K' }
+          ]
+        },
+        {
+          id: 'row_pr_form1', name: '形象1',
+          items: [
+            { id: 'img_pr_f1_1', label: '形象1', status: 'done', isFinal: true, c1: '#2a3d45', c2: '#5c7c85', prompt: '银狼公主战损礼服三视图，灰绿暗纹长裙，正面背面侧面。', model: 'Nano Banana Pro', ratio: '16:9 · 高清2K' }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'asset_arena', type: 'scene', name: '古城竞技场', x: 1010, y: 40,
+      rows: [
+        {
+          id: 'row_ar_1', name: '场景1',
+          items: [
+            { id: 'img_ar_1', label: '场景1', status: 'done', isFinal: true, c1: '#2c352d', c2: '#5f6b53', prompt: '中世纪古城石砌竞技场全景，阴云压顶，苍凉史诗感。', model: 'Nano Banana Pro', ratio: '16:9 · 高清2K' }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'asset_token', type: 'prop', name: '狼王信物', x: 1245, y: 40,
+      rows: [
+        {
+          id: 'row_tk_1', name: '道具1',
+          items: [
+            { id: 'img_tk_1', label: '道具1', status: 'empty', isFinal: false, prompt: '黑银狼头皮鞭与徽章道具设定图，白底多角度。', model: 'Nano Banana Pro', ratio: '1:1 · 高清2K' }
+          ]
+        }
+      ]
+    }
+  ],
+
+  // Team uploaded project reference nodes
+  uploads: [
+    { id: 'up_audio_1', kind: 'audio', name: '女主', duration: 8, status: 'done', x: 80, y: 50 },
+    { id: 'up_img_1', kind: 'image', name: '暗影狼族族长狼魂', status: 'done', c1: '#353e4a', c2: '#6b7785', x: 80, y: 195 },
+    { id: 'up_img_2', kind: 'image', name: '主角母亲-受伤状态', status: 'done', c1: '#4a3330', c2: '#8a655e', x: 80, y: 360 },
+    { id: 'up_vid_1', kind: 'video', name: '06', status: 'done', c1: '#1a2736', c2: '#354f69', x: 80, y: 530 }
+  ],
+
+  // Per-episode storyboard groups & wires & prompt pools (图2: 预设 / 未使用 / 已使用)
+  episodes: {
+    ep32: {
+      title: '第 32 集',
+      shots: [
+        {
+          id: 'shot_1', num: '01', name: '狼王仪式', x: 350, y: 505,
+          items: [
+            {
+              id: 'shot1_v1', label: '视频节点(1)', status: 'done', isMain: true,
+              c1: '#16283b', c2: '#2d5375',
+              prompt: '【画面风格：90年代香港电影风格，复古电影风，场景有烟雾飘渺，高饱和度红绿光影色调，电影胶片感。】\n【场景参考：悬崖】\n【人物参考：女主母亲、狼族族长、银狼公主】\n缓慢推进镜头，增强人物面部眼神压迫感。',
+              model: 'YOMIO-2.5', mode: '全能参考', duration: '15s', ratio: '16:9 · 高清2K',
+              mentions: [{ assetId: 'asset_princess', rowId: 'row_pr_form1', label: '银狼公主-形象1' }],
+              activePromptId: 'p_used_1'
+            },
+            {
+              id: 'shot1_v2', label: '视频节点(2)', status: 'empty', isMain: false,
+              prompt: '',
+              model: 'YOMIO-2.5', mode: '全能参考', duration: '15s', ratio: '16:9 · 高清2K',
+              mentions: [], activePromptId: null
+            }
+          ]
+        },
+        {
+          id: 'shot_2', num: '02', name: '悬崖', x: 775, y: 505,
+          items: [
+            {
+              id: 'shot2_v1', label: '视频节点(1)', status: 'empty', isMain: false,
+              prompt: '', defaultPresetId: 'sys_1', defaultUnusedId: 'draft_1',
+              model: 'YOMIO-2.5', mode: '全能参考', duration: '10s', ratio: '16:9 · 高清2K',
+              mentions: [], activePromptId: null
+            }
+          ]
+        }
+      ],
+      wires: [
+        { from: 'up_audio_1', to: 'shot1_v1' },
+        { from: 'up_img_1', to: 'shot1_v1' },
+        { from: 'up_img_2', to: 'shot1_v1' },
+        { from: 'up_vid_1', to: 'shot1_v1' }
+      ],
+      // 图2红框真实流转：预设（系统推出） -> 编辑后进入 未使用（草稿） -> 生成视频结果后进入 已使用
+      prompts: {
+        preset: [
+          { id: 'sys_1', title: '系统预设 · 02 悬崖对峙', text: '【镜头 02】悬崖边缘夜色，冷月光斜射，银狼公主转身凝视狼王，风吹起战损长裙衣摆，中景缓推至特写，电影胶片颗粒质感。' },
+          { id: 'sys_2', title: '系统预设 · 03 狼魂觉醒', text: '【镜头 03】狼王仰天嘶吼，身后浮现暗影狼族族长狼魂虚影，红蓝冷暖逆光强烈碰撞，低机位仰拍震撼感。' },
+          { id: 'sys_3', title: '系统预设 · 04 竞技场远景', text: '【镜头 04】航拍古城竞技场全景，火把摇曳，烟雾在石阶间弥漫，慢速拉远镜头交代空间关系。' }
+        ],
+        unused: [
+          { id: 'draft_1', title: '草稿 · 悬崖对峙（已微调运镜）', fromPreset: 'sys_1', text: '【镜头 02-修改版】悬崖边缘夜色，银狼公主缓慢回头，眼神锋利不看镜头，风吹碎发，35mm 镜头缓慢环绕推近。' }
+        ],
+        used: [
+          { id: 'p_used_1', title: '已出片 · 01 狼王仪式', shotName: '01 狼王仪式 · 视频节点(1)', text: '【画面风格：90年代香港电影风格，复古电影风，场景有烟雾飘渺，高饱和度红绿光影色调，电影胶片感。】缓慢推进镜头，增强人物面部眼神压迫感。' }
+        ]
+      }
+    },
+    ep1: {
+      title: '第 1 集',
+      shots: [
+        {
+          id: 'ep1_shot_1', num: '01', name: '序幕觉醒', x: 350, y: 505,
+          items: [
+            {
+              id: 'ep1_s1_v1', label: '视频节点(1)', status: 'done', isMain: true,
+              c1: '#231c38', c2: '#4d3b75',
+              prompt: '第一集开场，暴风雪中的古城石门缓缓开启，银狼公主逆光走入画面。',
+              model: 'YOMIO-2.5', mode: '全能参考', duration: '10s', ratio: '16:9 · 高清2K',
+              mentions: [{ assetId: 'asset_princess', rowId: 'row_pr_base', label: '银狼公主-基础形象' }],
+              activePromptId: 'ep1_used_1'
+            }
+          ]
+        }
+      ],
+      wires: [
+        { from: 'img_pr_base_1', to: 'ep1_s1_v1' }
+      ],
+      prompts: {
+        preset: [
+          { id: 'ep1_sys_1', title: '系统预设 · 第一集 02 角色亮相', text: '狼王步入议事厅，火光映照侧脸，中近景跟拍。' }
+        ],
+        unused: [],
+        used: [
+          { id: 'ep1_used_1', title: '已出片 · 01 序幕觉醒', shotName: '01 序幕觉醒', text: '第一集开场，暴风雪中的古城石门缓缓开启，银狼公主逆光走入画面。' }
+        ]
+      }
+    }
+  }
+};
+
+function curEp() { return state.episodes[state.episode]; }
+
+/* ================= Lookup Helpers ================= */
+function findItem(id) {
+  for (const a of state.projectAssets) {
+    for (const r of a.rows) {
+      for (const it of r.items) {
+        if (it.id === id) return { kind: 'asset', asset: a, row: r, item: it };
+      }
+    }
+  }
+  for (const u of state.uploads) {
+    if (u.id === id) return { kind: 'upload', item: u };
+  }
+  for (const s of curEp().shots) {
+    for (const it of s.items) {
+      if (it.id === id) return { kind: 'shot', shot: s, item: it };
+    }
+  }
+  return null;
+}
+
+function isItemValidSource(info) {
+  if (!info) return false;
+  return info.item.status === 'done';
+}
+
+/* ================= Toast ================= */
+function toast(msg, type = 'info') {
+  const wrap = document.getElementById('toastWrap');
+  const el = document.createElement('div');
+  el.className = 'toast' + (type === 'error' ? ' error' : type === 'warn' ? ' warn' : '');
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+/* ================= Render Canvas ================= */
+function renderAll() {
+  applyTransform();
+  renderSidebar();
+  renderNodes();
+  renderWires();
+  renderToolbar();
+  renderPromptDock();
+}
+
+function applyTransform() {
+  const w = document.getElementById('canvasWorld');
+  w.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+  document.getElementById('zoomText').textContent = Math.round(state.zoom * 100) + '%';
+}
+
+function renderSidebar() {
+  const body = document.getElementById('sidebarBody');
+  const q = (document.getElementById('libSearch').value || '').trim().toLowerCase();
+  const filterPills = document.getElementById('libFilterPills');
+  filterPills.style.display = state.sidebarTab === 'gen' ? 'flex' : 'none';
+
+  if (state.sidebarTab === 'upload') {
+    let html = `
+      <button class="pill-btn" style="width:100%;justify-content:center;margin-bottom:10px" onclick="mockUploadFile()">
+        ＋ 上传本地素材（图/视/音）
+      </button>
+      <div class="lib-grid">`;
+    state.uploads.filter(u => !q || u.name.toLowerCase().includes(q)).forEach(u => {
+      const thumb = u.kind === 'audio' ? makeAudioArt(u.duration) : makeArt(u.kind, u.name, u.c1, u.c2);
+      html += `
+        <div class="lib-card" onclick="focusItem('${u.id}')">
+          <div class="lib-thumb">${thumb}<span class="mini-badge badge-final">已过审</span></div>
+          <div class="lib-name">${u.name}</div>
+        </div>`;
+    });
+    html += `</div>`;
+    body.innerHTML = html;
+    return;
+  }
+
+  let html = '';
+  const typeMap = [
+    { key: 'character', label: '👤 人物' },
+    { key: 'scene', label: '🏔️ 场景' },
+    { key: 'prop', label: '⚔️ 道具' }
+  ];
+
+  if (state.libFilter === 'all' || state.libFilter === 'image') {
+    typeMap.forEach(tm => {
+      const assets = state.projectAssets.filter(a => a.type === tm.key && !a.isDraftUnnamed);
+      if (!assets.length) return;
+      html += `<div class="lib-group-title"><span>${tm.label}</span><span>▾</span></div>`;
+      assets.forEach(a => {
+        const matchedItems = [];
+        a.rows.forEach(r => r.items.forEach(it => {
+          if (!q || a.name.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || it.label.toLowerCase().includes(q)) {
+            matchedItems.push({ r, it });
+          }
+        }));
+        if (!matchedItems.length) return;
+        html += `<div class="lib-sub-title"><span>${a.name}</span><span style="color:var(--text-3);font-size:10.5px">${matchedItems.length} 项</span></div><div class="lib-grid">`;
+        matchedItems.forEach(({ r, it }) => {
+          const thumb = it.status === 'done'
+            ? makeArt(a.type, it.label, it.c1, it.c2)
+            : it.status === 'generating'
+              ? `<div class="spinner"></div>`
+              : `<span style="color:var(--text-3);font-size:11px">未生成</span>`;
+          const badge = it.isFinal
+            ? `<span class="mini-badge badge-final">★ 定稿</span>`
+            : it.status === 'empty'
+              ? `<span class="mini-badge badge-empty">未生成</span>`
+              : '';
+          html += `
+            <div class="lib-card" onclick="focusItem('${it.id}')">
+              <div class="lib-thumb">${thumb}${badge}</div>
+              <div class="lib-name">${r.name} · ${it.label}</div>
+            </div>`;
+        });
+        html += `</div>`;
+      });
+    });
+  }
+
+  if (state.libFilter === 'all' || state.libFilter === 'video') {
+    html += `<div class="lib-group-title"><span>🎬 本集分镜组（${curEp().title}）</span><span>▾</span></div>`;
+    curEp().shots.forEach(s => {
+      html += `<div class="lib-sub-title"><span>${s.num} ${s.name}</span></div><div class="lib-grid">`;
+      s.items.forEach(it => {
+        if (q && !s.name.toLowerCase().includes(q) && !it.label.toLowerCase().includes(q)) return;
+        const thumb = it.status === 'done'
+          ? makeArt('video', it.label, it.c1, it.c2)
+          : `<span style="color:var(--text-3);font-size:11px">未生成</span>`;
+        const badge = it.isMain ? `<span class="mini-badge badge-final">★ 主选</span>` : '';
+        html += `
+          <div class="lib-card" onclick="focusItem('${it.id}')">
+            <div class="lib-thumb">${thumb}${badge}</div>
+            <div class="lib-name">${it.label}</div>
+          </div>`;
+      });
+      html += `</div>`;
+    });
+  }
+
+  body.innerHTML = html || `<div style="text-align:center;color:var(--text-3);padding:30px 0">无匹配资源</div>`;
+}
+
+function getVisibleItemsForViewMode(items, isShot, rowKey) {
+  if (state.viewMode === 'all' || state.expandedRows[rowKey] || items.length <= 1) {
+    return { list: items, hiddenCount: 0, fallbackDefaultId: null };
+  }
+  const marked = items.find(i => isShot ? i.isMain : i.isFinal);
+  if (marked) return { list: [marked], hiddenCount: items.length - 1, fallbackDefaultId: null };
+  // Implicit fallback: latest done item so view never goes empty!
+  const doneList = items.filter(i => i.status === 'done');
+  const fallback = doneList.length ? doneList[doneList.length - 1] : items[0];
+  return { list: [fallback], hiddenCount: items.length - 1, fallbackDefaultId: fallback.status === 'done' ? fallback.id : null };
+}
+
+function renderNodes() {
+  const layer = document.getElementById('nodesLayer');
+  let html = '';
+
+  // 1. Standalone Uploaded Reference Nodes
+  state.uploads.forEach(u => {
+    const sel = state.selectedItemId === u.id ? 'selected' : '';
+    const isPicked = state.pickModeFor && state.pickSelected.includes(u.id);
+    const pickCls = isPicked ? 'pick-checked' : (state.pickModeFor ? 'pick-highlight' : '');
+    const vis = u.kind === 'audio'
+      ? `<div class="media-visual audio">${makeAudioArt(u.duration)}</div>`
+      : `<div class="media-visual ${u.kind === 'video' ? 'tall' : ''}">${makeArt(u.kind, u.name, u.c1, u.c2)}${u.kind === 'video' ? '<div class="play-overlay">▶</div>' : ''}</div>`;
+    html += `
+      <div class="standalone-node ${sel} ${pickCls}" data-node-id="${u.id}" data-drag-kind="upload"
+           style="left:${u.x}px;top:${u.y}px"
+           onmousedown="startGroupDrag(event, 'upload', '${u.id}')"
+           onclick="onCardClick(event, '${u.id}')">
+        <div class="standalone-head">
+          <span>${u.kind === 'audio' ? '🎵' : u.kind === 'video' ? '🎬' : '🖼️'} ${u.name} <span class="verified-tick">✓</span></span>
+          <span>${u.kind === 'audio' ? u.duration + 's' : '1920*1080'}</span>
+        </div>
+        ${vis}${isPicked ? '<div class="pick-overlay">✓ 已选（点击取消选择）</div>' : ''}
+        <div class="port port-right" title="点击新建下游 / 拖拽连接到目标节点"
+             onmousedown="startPortDrag(event, '${u.id}', 'right')"
+             onclick="onPortClick(event, '${u.id}', 'right')">+</div>
+      </div>`;
+  });
+
+  // 2. Project Asset Cards
+  state.projectAssets.forEach(a => {
+    const isEditing = state.editingAssetId === a.id;
+    const typeLabel = a.type === 'character' ? '人物' : a.type === 'scene' ? '场景' : '道具';
+    const titleHtml = isEditing
+      ? `<input class="node-title-input ${a.nameError ? 'error' : ''}" id="inlineNameInput_${a.id}"
+                value="${a.name || ''}" placeholder="请输入${typeLabel}名称（必填）"
+                onmousedown="event.stopPropagation()" onclick="event.stopPropagation()"
+                onkeydown="onInlineNameKey(event, '${a.id}')"
+                onblur="commitInlineName('${a.id}', this.value)" />`
+      : (a.isDraftUnnamed
+          ? `<span class="unnamed-pill" onclick="startInlineRename(event, '${a.id}')">未命名（点击填写·必填）</span>`
+          : `<span ondblclick="startInlineRename(event, '${a.id}')" title="双击修改名称">${a.name}</span>`);
+    html += `
+      <div class="node-group ${a.isDraftUnnamed ? 'unnamed-draft' : ''}" data-group-id="${a.id}" style="left:${a.x}px;top:${a.y}px">
+        <div class="node-group-head" onmousedown="startGroupDrag(event, 'asset', '${a.id}')">
+          <div class="node-title-wrap">
+            <span>${a.type === 'character' ? '👤' : a.type === 'scene' ? '🏔️' : '⚔️'}</span>
+            ${titleHtml}
+            ${a.isDraftUnnamed ? '' : '<span class="scope-tag">全剧资产</span>'}
+          </div>
+          <span style="font-size:11px;color:var(--text-3)">${a.rows.length} 形态</span>
+        </div>`;
+
+    a.rows.forEach(r => {
+      const { list, hiddenCount, fallbackDefaultId } = getVisibleItemsForViewMode(r.items, false, r.id);
+      const expandBadge = hiddenCount > 0
+        ? `<span class="collapse-pill" onclick="toggleRowExpand(event,'${r.id}')">展开(${r.items.length})</span>`
+        : (state.viewMode === 'final' && r.items.length > 1 ? `<span class="collapse-pill" onclick="toggleRowExpand(event,'${r.id}')">收起</span>` : '');
+      html += `
+        <div class="design-row">
+          <div class="row-head"><span>${r.name}</span>${expandBadge}</div>
+          <div class="row-cards">`;
+      list.forEach(it => {
+        const sel = state.selectedItemId === it.id ? 'selected' : '';
+        const isPicked = state.pickModeFor && state.pickSelected.includes(it.id);
+        const pickCls = isPicked ? 'pick-checked' : (state.pickModeFor && it.status === 'done' ? 'pick-highlight' : '');
+        const badge = it.isFinal
+          ? `<span class="mini-badge badge-final">★ 定稿</span>`
+          : (fallbackDefaultId === it.id ? `<span class="mini-badge badge-default">默认展示</span>` : '');
+        const visual = it.status === 'done'
+          ? makeArt(a.type, it.label, it.c1, it.c2)
+          : it.status === 'generating'
+            ? `<div class="media-generating"><div class="spinner"></div><span>生成中...</span></div>`
+            : `<div class="media-empty"><span style="font-size:20px">🖼️</span><span>尚未生成设计稿</span></div>`;
+        const rightPort = it.status === 'done'
+          ? `<div class="port port-right" title="点击新建下游 / 拖拽连入目标" onmousedown="startPortDrag(event,'${it.id}','right')" onclick="onPortClick(event,'${it.id}','right')">+</div>`
+          : `<div class="port port-right disabled" title="尚未生成，暂不可作为下游参考">+</div>`;
+        html += `
+          <div class="media-card ${sel} ${pickCls}" data-node-id="${it.id}" onclick="onCardClick(event, '${it.id}')">
+            <div class="port port-left" title="点击添加参考 / 拖拽连接上游素材"
+                 onmousedown="startPortDrag(event,'${it.id}','left')"
+                 onclick="onPortClick(event,'${it.id}','left')">+</div>
+            <div class="media-visual">${visual}${badge}${isPicked ? '<div class="pick-overlay">✓ 已选（取消选择）</div>' : ''}</div>
+            <div class="card-meta"><span>${it.label}</span><span>${it.ratio ? it.ratio.split(' ')[0] : '16:9'}</span></div>
+            ${rightPort}
+          </div>`;
+      });
+      html += `</div></div>`;
+    });
+    html += `</div>`;
+  });
+
+  // 3. Episode Storyboard Group Cards
+  curEp().shots.forEach(s => {
+    const { list, hiddenCount, fallbackDefaultId } = getVisibleItemsForViewMode(s.items, true, s.id);
+    const expandBadge = hiddenCount > 0
+      ? `<span class="collapse-pill" onclick="toggleRowExpand(event,'${s.id}')">展开(${s.items.length})</span>`
+      : (state.viewMode === 'final' && s.items.length > 1 ? `<span class="collapse-pill" onclick="toggleRowExpand(event,'${s.id}')">收起</span>` : '');
+    html += `
+      <div class="node-group" data-group-id="${s.id}" style="left:${s.x}px;top:${s.y}px">
+        <div class="node-group-head" onmousedown="startGroupDrag(event, 'shot', '${s.id}')">
+          <div class="node-title-wrap">
+            <span class="shot-num">${s.num}</span>
+            <span>${s.name}</span>
+          </div>
+          ${expandBadge || `<span style="font-size:11px;color:var(--text-3)">${s.items.length} 条</span>`}
+        </div>
+        <div class="design-row">
+          <div class="row-cards">`;
+    list.forEach(it => {
+      const sel = state.selectedItemId === it.id ? 'selected' : '';
+      const isPicked = state.pickModeFor && state.pickSelected.includes(it.id);
+        const pickCls = isPicked ? 'pick-checked' : (state.pickModeFor && it.status === 'done' ? 'pick-highlight' : '');
+      const badge = it.isMain
+        ? `<span class="mini-badge badge-final">★ 主选</span>`
+        : (fallbackDefaultId === it.id ? `<span class="mini-badge badge-default">默认主选</span>` : '');
+      const visual = it.status === 'done'
+        ? `${makeArt('video', it.label, it.c1, it.c2)}<div class="play-overlay">▶</div>`
+        : it.status === 'generating'
+          ? `<div class="media-generating"><div class="spinner"></div><span>视频生成中...</span></div>`
+          : `<div class="media-empty"><span style="font-size:20px">🎬</span><span>尚未生成视频</span></div>`;
+      const leftDisabled = it.mode === '文本生成' ? 'disabled' : '';
+      const leftTitle = it.mode === '文本生成' ? '当前为文本生成模式，切换至全能参考/首尾帧后可连接素材' : '点击添加参考 / 拖拽连接上游素材';
+      const rightPort = it.status === 'done'
+        ? `<div class="port port-right" title="点击延展下一镜 / 拖拽作为参考" onmousedown="startPortDrag(event,'${it.id}','right')" onclick="onPortClick(event,'${it.id}','right')">+</div>`
+        : `<div class="port port-right disabled" title="尚未生成视频，暂不可作为下游参考">+</div>`;
+      html += `
+        <div class="media-card wide ${sel} ${pickCls}" data-node-id="${it.id}" onclick="onCardClick(event, '${it.id}')">
+          <div class="port port-left ${leftDisabled}" title="${leftTitle}"
+               onmousedown="startPortDrag(event,'${it.id}','left')"
+               onclick="onPortClick(event,'${it.id}','left')">+</div>
+          <div class="media-visual">${visual}${badge}${isPicked ? '<div class="pick-overlay">✓ 已选（取消选择）</div>' : ''}</div>
+          <div class="card-meta">
+            <span>${it.label}</span>
+            ${it.prompt ? `<span class="preset-dot">${it.status === 'done' ? '已出片' : '含草稿'}</span>` : `<span>${it.duration}</span>`}
+          </div>
+          ${rightPort}
+        </div>`;
+    });
+    html += `</div></div></div>`;
+  });
+
+  layer.innerHTML = html;
+  if (state.editingAssetId) {
+    const inp = document.getElementById('inlineNameInput_' + state.editingAssetId);
+    if (inp) { inp.focus(); inp.select(); }
+  }
+}
+
+/* ================= Bezier Wires Rendering ================= */
+function getPortCenter(nodeId, side) {
+  const el = document.querySelector(`[data-node-id="${nodeId}"]`);
+  if (!el) return null;
+  const world = document.getElementById('canvasWorld').getBoundingClientRect();
+  const rect = el.getBoundingClientRect();
+  const x = (side === 'left' ? rect.left : rect.right) - world.left;
+  const y = (rect.top + rect.height / 2) - world.top;
+  return { x: x / state.zoom, y: y / state.zoom };
+}
+
+function makeBezier(p1, p2) {
+  const dx = Math.max(60, Math.abs(p2.x - p1.x) * 0.45);
+  return `M ${p1.x} ${p1.y} C ${p1.x + dx} ${p1.y}, ${p2.x - dx} ${p2.y}, ${p2.x} ${p2.y}`;
+}
+
+function renderWires() {
+  const svg = document.getElementById('wiresSvg');
+  const delBtn = document.getElementById('wireDeleteBtn');
+  let paths = '';
+  let delPos = null;
+
+  curEp().wires.forEach((w, idx) => {
+    const p1 = getPortCenter(w.from, 'right');
+    const p2 = getPortCenter(w.to, 'left');
+    if (!p1 || !p2) return;
+    const isActive = state.selectedItemId === w.from || state.selectedItemId === w.to;
+    const isSel = state.selectedWireIdx === idx;
+    const cls = `wire-path ${isActive ? 'active' : ''} ${isSel ? 'selected' : ''}`;
+    paths += `<path class="${cls}" d="${makeBezier(p1, p2)}" onclick="selectWire(event, ${idx})" />`;
+    if (isSel) {
+      delPos = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    }
+  });
+
+  svg.innerHTML = paths;
+  if (delPos) {
+    delBtn.style.left = delPos.x + 'px';
+    delBtn.style.top = delPos.y + 'px';
+    delBtn.classList.add('visible');
+  } else {
+    delBtn.classList.remove('visible');
+  }
+}
+
+function selectWire(e, idx) {
+  e.stopPropagation();
+  state.selectedWireIdx = idx;
+  renderWires();
+}
+
+function deleteSelectedWire() {
+  if (state.selectedWireIdx === null) return;
+  const w = curEp().wires[state.selectedWireIdx];
+  curEp().wires.splice(state.selectedWireIdx, 1);
+  state.selectedWireIdx = null;
+  toast('已断开参考连线，并同步移出底部参考缩略条');
+  renderWires();
+  renderPromptDock();
+}
+
+/* ================= Floating Card Toolbar ================= */
+function renderToolbar() {
+  const tb = document.getElementById('nodeToolbar');
+  if (!state.selectedItemId) { tb.classList.remove('visible'); return; }
+  const info = findItem(state.selectedItemId);
+  if (!info || info.kind === 'upload' || info.item.status !== 'done') {
+    tb.classList.remove('visible'); return;
+  }
+  const el = document.querySelector(`[data-node-id="${state.selectedItemId}"]`);
+  if (!el) { tb.classList.remove('visible'); return; }
+  const r = el.getBoundingClientRect();
+  tb.style.left = (r.left + r.width / 2) + 'px';
+  tb.style.top = (r.top - 10) + 'px';
+
+  if (info.kind === 'asset') {
+    tb.innerHTML = `
+      <button class="nt-btn" onclick="toast('全屏预览：${info.asset.name} - ${info.item.label}')">👁 预览</button>
+      <button class="nt-btn" onclick="toast('已下载原图：${info.item.label}.png')">⬇ 下载</button>
+      <button class="nt-btn ${info.item.isFinal ? 'active' : ''}" onclick="toggleFinal('${info.item.id}')">★ ${info.item.isFinal ? '已定稿' : '设为定稿'}</button>
+      <button class="nt-btn" onclick="toast('已复制到剪贴板，可从右侧 + 拖线连入任意分镜组')">🖼 设为参考图</button>
+      <button class="nt-btn" onclick="toast('已保存为新正式版本并同步至资产信息页')">💾 保存为新版本</button>`;
+  } else {
+    tb.innerHTML = `
+      <button class="nt-btn" onclick="openPlayModal()">👁 预览</button>
+      <button class="nt-btn" onclick="toast('已下载视频：${info.shot.name}-${info.item.label}.mp4')">⬇ 下载</button>
+      <button class="nt-btn ${info.item.isMain ? 'active' : ''}" onclick="toggleMain('${info.item.id}')">★ ${info.item.isMain ? '已主选' : '设为主选'}</button>
+      <button class="nt-btn" onclick="toast('已提交去字幕任务')">✂ 去字幕</button>
+      <button class="nt-btn" onclick="toast('已提交画质增强任务')">✨ 画质增强</button>`;
+  }
+  tb.classList.add('visible');
+}
+
+function toggleFinal(itemId) {
+  const info = findItem(itemId);
+  if (!info || info.kind !== 'asset') return;
+  const next = !info.item.isFinal;
+  info.row.items.forEach(i => i.isFinal = false);
+  info.item.isFinal = next;
+  toast(next ? `已将「${info.item.label}」设为该设计行定稿（历史视频快照不受影响）` : '已取消定稿标记');
+  renderAll();
+}
+
+function toggleMain(itemId) {
+  const info = findItem(itemId);
+  if (!info || info.kind !== 'shot') return;
+  const next = !info.item.isMain;
+  info.shot.items.forEach(i => i.isMain = false);
+  info.item.isMain = next;
+  toast(next ? `已将「${info.item.label}」设为组主选，连续播放与整集下载将采用该条` : '已取消主选');
+  renderAll();
+}
+
+/* ================= Bottom Prompt Editor + 图2 预设/未使用/已使用 ================= */
+function renderPromptDock() {
+  const dock = document.getElementById('promptDock');
+  if (!state.selectedItemId) { dock.classList.remove('visible'); return; }
+  const info = findItem(state.selectedItemId);
+  if (!info || info.kind === 'upload') { dock.classList.remove('visible'); return; }
+
+  dock.classList.add('visible');
+  const isShot = info.kind === 'shot';
+
+  // Target label
+  document.getElementById('dockTargetName').textContent = isShot
+    ? `当前视频目标：${info.shot.num} ${info.shot.name} · ${info.item.label}`
+    : `当前图片目标：${info.asset.name} · ${info.row.name}（${info.item.label}）`;
+
+  // Reference strip synced with canvas wires!
+  const incomingWires = curEp().wires.filter(w => w.to === info.item.id);
+  let refHtml = '';
+  incomingWires.forEach((w, i) => {
+    const src = findItem(w.from);
+    if (!src) return;
+    const label = src.kind === 'asset' ? src.asset.name : src.item.name || src.item.label;
+    const bg = src.kind === 'upload' && src.item.kind === 'audio'
+      ? `<span style="font-size:15px">🎵</span>`
+      : `<div style="width:100%;height:100%;background:linear-gradient(135deg,${src.item.c1 || '#334'},${src.item.c2 || '#556'});display:grid;place-items:center;font-size:11px;font-weight:700">${label.slice(0,2)}</div>`;
+    refHtml += `
+      <div class="ref-chip-thumb" title="参考来源：${label}（点击定位，点×同步断开连线）" onclick="focusItem('${w.from}')">
+        ${bg}
+        <span class="rm" onclick="removeWireRef(event, '${w.from}', '${w.to}')">×</span>
+      </div>`;
+  });
+  refHtml += `<button class="ref-add-btn" title="添加参考素材" onclick="openRefAddMenu(event, '${info.item.id}')">+</button>`;
+  document.getElementById('refStrip').innerHTML = refHtml;
+
+  // Video-only 图2 Preset/Unused/Used pills
+  const pills = document.getElementById('presetPills');
+  if (isShot) {
+    pills.style.display = 'inline-flex';
+    const epP = curEp().prompts;
+    document.getElementById('cntUnused').textContent = epP.unused.length;
+    document.getElementById('cntUsed').textContent = epP.used.length;
+    document.getElementById('cntPreset').textContent = epP.preset.length;
+    renderPresetPopover();
+  } else {
+    pills.style.display = 'none';
+    document.getElementById('presetPopover').classList.remove('open');
+    state.activePresetTab = null;
+  }
+
+  // @ Asset mentions bar
+  const mb = document.getElementById('mentionBar');
+  const mentions = info.item.mentions || [];
+  let mHtml = '';
+  mentions.forEach((m, idx) => {
+    mHtml += `<span class="mention-chip" onclick="cycleMentionVariant(event, '${info.item.id}', ${idx})" title="点击切换该人物的其他形态">🖼️ ${m.label} ▾</span>`;
+  });
+  mHtml += `<span style="font-size:11px;color:var(--text-3);cursor:pointer" onclick="addQuickMention('${info.item.id}')">＋ @引用资产</span>`;
+  mb.innerHTML = mHtml;
+
+  // Deterministic default prompt priority for empty video nodes:
+  // 1) Existing video snapshot  2) Matched Unused draft  3) Matched System Preset  4) Empty
+  const draftStateEl = document.getElementById('dockDraftState');
+  if (isShot && info.item.status === 'empty' && !info.item.prompt && !info.item._autoHydrated) {
+    const epP = curEp().prompts;
+    const uMatch = info.item.defaultUnusedId && epP.unused.find(u => u.id === info.item.defaultUnusedId);
+    const pMatch = info.item.defaultPresetId && epP.preset.find(p => p.id === info.item.defaultPresetId);
+    if (uMatch) {
+      info.item.prompt = uMatch.text;
+      info.item.activePromptId = uMatch.id;
+      info.item._hydrateBadge = '默认回显：未使用草稿（可继续编辑或直接生成）';
+    } else if (pMatch) {
+      info.item.prompt = pMatch.text;
+      info.item.loadedFromPreset = pMatch;
+      info.item._hydrateBadge = '默认回显：系统预设 · 修改后自动进入「未使用」';
+    }
+    info.item._autoHydrated = true;
+  }
+  if (info.kind === 'asset' && info.asset.isDraftUnnamed) {
+    draftStateEl.textContent = '⚠ 请先在画布卡片标题处填写资产名称（必填）';
+  } else if (isShot && info.item.status === 'done') {
+    draftStateEl.textContent = '历史出片快照（修改后将作为新草稿生成新版本）';
+  } else if (info.item._hydrateBadge) {
+    draftStateEl.textContent = info.item._hydrateBadge;
+  } else {
+    draftStateEl.textContent = '';
+  }
+
+  // Prompt text
+  const ta = document.getElementById('promptInput');
+  if (ta.value !== (info.item.prompt || '')) ta.value = info.item.prompt || '';
+
+  // Bottom params
+  const pg = document.getElementById('paramGroup');
+  if (isShot) {
+    pg.innerHTML = `
+      <select class="param-select" onchange="updateParam('ratio', this.value)">
+        <option ${info.item.ratio==='16:9 · 高清2K'?'selected':''}>16:9 · 高清2K</option>
+        <option ${info.item.ratio==='9:16 · 1080P'?'selected':''}>9:16 · 1080P</option>
+      </select>
+      <select class="param-select" onchange="updateParam('model', this.value)">
+        <option ${info.item.model==='YOMIO-2.5'?'selected':''}>YOMIO-2.5</option>
+        <option ${info.item.model==='寻知-2.5'?'selected':''}>寻知-2.5</option>
+      </select>
+      <select class="param-select" onchange="updateParam('mode', this.value)">
+        <option ${info.item.mode==='全能参考'?'selected':''}>全能参考</option>
+        <option ${info.item.mode==='首尾帧'?'selected':''}>首尾帧</option>
+        <option ${info.item.mode==='文本生成'?'selected':''}>文本生成</option>
+      </select>
+      <select class="param-select" onchange="updateParam('duration', this.value)">
+        <option ${info.item.duration==='15s'?'selected':''}>15s</option>
+        <option ${info.item.duration==='10s'?'selected':''}>10s</option>
+        <option ${info.item.duration==='6s'?'selected':''}>6s</option>
+      </select>`;
+  } else {
+    pg.innerHTML = `
+      <select class="param-select" onchange="updateParam('ratio', this.value)">
+        <option ${info.item.ratio==='16:9 · 高清2K'?'selected':''}>16:9 · 高清2K</option>
+        <option ${info.item.ratio==='1:1 · 高清2K'?'selected':''}>1:1 · 高清2K</option>
+        <option ${info.item.ratio==='9:16 · 高清2K'?'selected':''}>9:16 · 高清2K</option>
+      </select>
+      <select class="param-select" onchange="updateParam('model', this.value)">
+        <option>Nano Banana Pro</option>
+        <option>即梦 3.0</option>
+      </select>
+      <button class="param-select" onclick="toast('已根据当前资产设定与画面参考智能润色提示词')">✨ 转提示词</button>`;
+  }
+}
+
+function updateParam(key, val) {
+  const info = findItem(state.selectedItemId);
+  if (!info) return;
+  info.item[key] = val;
+  if (key === 'mode') {
+    if (val === '文本生成') toast('已切至文本生成模式：左侧输入连接点已禁用', 'warn');
+    else if (val === '首尾帧') toast('已切至首尾帧模式：最多支持连入 2 张首/尾帧图片');
+    renderNodes();
+    renderWires();
+  }
+}
+
+function onPromptEdit() {
+  const info = findItem(state.selectedItemId);
+  if (!info) return;
+  const val = document.getElementById('promptInput').value;
+  info.item.prompt = val;
+
+  // Real 图2 flow: if user imported a system 'preset' and starts editing, promote it into 'unused' (draft)!
+  if (info.kind === 'shot' && info.item.loadedFromPreset) {
+    const srcPreset = info.item.loadedFromPreset;
+    const epP = curEp().prompts;
+    let draft = epP.unused.find(d => d.fromPreset === srcPreset.id);
+    if (!draft) {
+      draft = {
+        id: 'draft_' + Date.now(),
+        title: srcPreset.title.replace('系统预设', '未使用草稿'),
+        fromPreset: srcPreset.id,
+        text: val
+      };
+      epP.unused.unshift(draft);
+      info.item.activePromptId = draft.id;
+      document.getElementById('dockDraftState').textContent = '✓ 已自动存入「未使用」草稿';
+      toast('编辑系统预设后，已自动进入「未使用」草稿池');
+    } else {
+      draft.text = val;
+    }
+    document.getElementById('cntUnused').textContent = epP.unused.length;
+    if (state.activePresetTab === 'unused') renderPresetPopover();
+  }
+}
+
+function togglePresetPopover(tab) {
+  const pop = document.getElementById('presetPopover');
+  if (state.activePresetTab === tab && pop.classList.contains('open')) {
+    pop.classList.remove('open');
+    state.activePresetTab = null;
+  } else {
+    state.activePresetTab = tab;
+    pop.classList.add('open');
+    renderPresetPopover();
+  }
+  document.querySelectorAll('.preset-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.ptab === state.activePresetTab);
+  });
+}
+
+function renderPresetPopover() {
+  if (!state.activePresetTab) return;
+  const epP = curEp().prompts;
+  const listEl = document.getElementById('presetList');
+  const titleMap = {
+    preset: ['预设（系统推出）', '点击导入编辑器，修改后自动进入「未使用」'],
+    unused: ['未使用（已编辑草稿）', '尚未产出视频结果的提示词，出片后自动移入「已使用」'],
+    used: ['已使用（已有视频结果）', '已产出视频的历史提示词，点击可复用为新草稿']
+  };
+  document.getElementById('presetPopTitle').textContent = titleMap[state.activePresetTab][0];
+  document.getElementById('presetPopHint').textContent = titleMap[state.activePresetTab][1];
+
+  const items = epP[state.activePresetTab];
+  if (!items.length) {
+    listEl.innerHTML = `<div style="text-align:center;color:var(--text-3);padding:24px 0">暂无记录</div>`;
+    return;
+  }
+  listEl.innerHTML = items.map(p => `
+    <div class="preset-card" onclick="pickPromptItem('${state.activePresetTab}', '${p.id}')">
+      <div class="preset-card-top">
+        <span>${p.title}</span>
+        <span style="font-size:10.5px;color:var(--teal)">${state.activePresetTab === 'preset' ? '导入编辑' : state.activePresetTab === 'unused' ? '继续使用' : '复用'}</span>
+      </div>
+      <div class="preset-card-text">${p.text}</div>
+    </div>`).join('');
+}
+
+function pickPromptItem(tab, id) {
+  const info = findItem(state.selectedItemId);
+  if (!info || info.kind !== 'shot') return;
+  const item = curEp().prompts[tab].find(p => p.id === id);
+  if (!item) return;
+
+  const doApply = (mode) => {
+    if (mode === 'append') {
+      info.item.prompt = (info.item.prompt ? info.item.prompt + '\n' : '') + item.text;
+    } else {
+      info.item.prompt = item.text;
+    }
+    if (tab === 'preset') {
+      info.item.loadedFromPreset = item;
+      document.getElementById('dockDraftState').textContent = '已导入系统预设 · 编辑任意字即存入「未使用」';
+    } else if (tab === 'unused') {
+      info.item.loadedFromPreset = null;
+      info.item.activePromptId = item.id;
+      document.getElementById('dockDraftState').textContent = '当前关联：未使用草稿';
+    } else {
+      info.item.loadedFromPreset = null;
+      document.getElementById('dockDraftState').textContent = '已复用历史出片提示词';
+    }
+    document.getElementById('presetPopover').classList.remove('open');
+    state.activePresetTab = null;
+    document.querySelectorAll('.preset-tab').forEach(b => b.classList.remove('active'));
+    renderPromptDock();
+  };
+
+  if ((info.item.prompt || '').trim().length > 0) {
+    state.pendingPromptAction = doApply;
+    document.getElementById('confirmModal').classList.add('open');
+  } else {
+    doApply('replace');
+  }
+}
+
+function applyPendingPrompt(mode) {
+  if (state.pendingPromptAction) state.pendingPromptAction(mode);
+  closeConfirmModal();
+}
+function closeConfirmModal() {
+  state.pendingPromptAction = null;
+  document.getElementById('confirmModal').classList.remove('open');
+}
+
+function cycleMentionVariant(e, itemId, idx) {
+  e.stopPropagation();
+  const info = findItem(itemId);
+  const m = info.item.mentions[idx];
+  const asset = state.projectAssets.find(a => a.id === m.assetId);
+  if (!asset || asset.rows.length < 2) { toast('该资产目前只有 1 个可用形态'); return; }
+  const curIdx = asset.rows.findIndex(r => r.id === m.rowId);
+  const nextRow = asset.rows[(curIdx + 1) % asset.rows.length];
+  m.rowId = nextRow.id;
+  m.label = `${asset.name}-${nextRow.name}`;
+  toast(`已将正文 @ 引用切换为「${m.label}」`);
+  renderPromptDock();
+}
+
+function addQuickMention(itemId) {
+  const info = findItem(itemId);
+  if (!info) return;
+  info.item.mentions = info.item.mentions || [];
+  info.item.mentions.push({ assetId: 'asset_wolfking', rowId: 'row_wk_form1', label: '狼王-形象1' });
+  toast('已在提示词中插入 @狼王-形象1（点击标签可切换形态）');
+  renderPromptDock();
+}
+
+function toggleDockExpand() {
+  document.getElementById('promptDock').classList.toggle('expanded');
+}
+
+/* ================= Submit Generation (Simulated Live Flow) ================= */
+function submitGeneration() {
+  if (state.pickModeFor) {
+    toast('当前处于「在画布中选择」多选态，请先点击顶部「完成并关闭 ×」后再提交生成', 'warn');
+    return;
+  }
+  const info = findItem(state.selectedItemId);
+  if (!info) return;
+  if (info.kind === 'asset' && info.asset.isDraftUnnamed) {
+    info.asset.nameError = true;
+    state.editingAssetId = info.asset.id;
+    toast('资产名称为必填项，请先在节点标题处命名后再生成', 'error');
+    renderAll();
+    return;
+  }
+  if (!(info.item.prompt || '').trim()) {
+    toast('请先填写提示词或从「预设/未使用」中导入提示词', 'warn');
+    return;
+  }
+
+  let targetItem = info.item;
+  if (info.item.status === 'done') {
+    // Generate a new version card in the same row / storyboard group!
+    const newId = (info.kind === 'shot' ? 'vid_' : 'img_') + Date.now();
+    const list = info.kind === 'shot' ? info.shot.items : info.row.items;
+    targetItem = {
+      ...JSON.parse(JSON.stringify(info.item)),
+      id: newId,
+      label: info.kind === 'shot' ? `视频节点(${list.length + 1})` : `图片节点(0${list.length + 1})`,
+      status: 'generating',
+      isFinal: false,
+      isMain: false
+    };
+    list.push(targetItem);
+    state.selectedItemId = newId;
+  } else {
+    targetItem.status = 'generating';
+  }
+
+  toast('已提交生成任务，完成后将在当前组内平铺展示');
+  renderAll();
+
+  setTimeout(() => {
+    targetItem.status = 'done';
+    targetItem.c1 = info.kind === 'shot' ? '#1c3a4a' : '#3a2c4a';
+    targetItem.c2 = info.kind === 'shot' ? '#2e6b7a' : '#6c4f82';
+
+    // 图2 flow: when video finishes, move active 'unused' prompt into 'used'!
+    if (info.kind === 'shot') {
+      const epP = curEp().prompts;
+      if (targetItem.activePromptId) {
+        const uIdx = epP.unused.findIndex(u => u.id === targetItem.activePromptId);
+        if (uIdx !== -1) {
+          const [moved] = epP.unused.splice(uIdx, 1);
+          epP.used.unshift({
+            id: 'used_' + Date.now(),
+            title: moved.title.replace('未使用草稿', '已出片').replace('草稿', '已出片'),
+            shotName: `${info.shot.num} ${info.shot.name} · ${targetItem.label}`,
+            text: targetItem.prompt
+          });
+          toast('视频生成完成！对应提示词已自动从「未使用」流转至「已使用」');
+        }
+      } else {
+        epP.used.unshift({
+          id: 'used_' + Date.now(),
+          title: `已出片 · ${info.shot.num} ${info.shot.name}`,
+          shotName: `${info.shot.num} ${info.shot.name} · ${targetItem.label}`,
+          text: targetItem.prompt
+        });
+        toast('视频生成完成，提示词已记入「已使用」');
+      }
+    } else {
+      toast('图片生成完成！可在同一设计行内平铺比稿');
+    }
+    renderAll();
+  }, 1500);
+}
+
+/* ================= Left/Right + Port Click & Drag-to-Connect ================= */
+let portDrag = null;
+
+function startPortDrag(e, nodeId, side) {
+  e.stopPropagation();
+  const info = findItem(nodeId);
+  if (side === 'right' && !isItemValidSource(info)) {
+    toast('该节点尚未生成，暂不可作为下游参考源', 'error');
+    return;
+  }
+  if (side === 'left' && info && info.item.mode === '文本生成') {
+    toast('当前为文本生成模式，请先切回全能参考或首尾帧', 'warn');
+    return;
+  }
+  portDrag = {
+    fromId: nodeId, side,
+    startX: e.clientX, startY: e.clientY,
+    moved: false,
+    p1: getPortCenter(nodeId, side)
+  };
+}
+
+function onPortClick(e, nodeId, side) {
+  e.stopPropagation();
+  if (portDrag && portDrag.moved) return;
+  const info = findItem(nodeId);
+  if (side === 'left') {
+    if (info && info.item.mode === '文本生成') {
+      toast('文本生成模式不支持添加素材参考', 'warn'); return;
+    }
+    openRefAddMenu(e, nodeId);
+  } else {
+    if (!isItemValidSource(info)) {
+      toast('尚未生成有效内容，暂不可向右输出连线', 'error'); return;
+    }
+    openRightPortCreateMenu(e.clientX, e.clientY, nodeId, null);
+  }
+}
+
+function openRefAddMenu(e, targetId) {
+  e.stopPropagation();
+  const menu = document.getElementById('ctxMenu');
+  menu.innerHTML = `
+    <div class="ctx-title">添加上游参考素材</div>
+    <div class="ctx-item" onclick="mockUploadAndBind('${targetId}')"><span>📎 本地上传</span></div>
+    <div class="ctx-item" onclick="openPickerModal('${targetId}')"><span>📁 资源库选择</span></div>
+    <div class="ctx-item" onclick="enterPickMode('${targetId}')"><span>🎯 从画布选择</span></div>`;
+  showCtxMenu(e.clientX, e.clientY);
+}
+
+function openRightPortCreateMenu(cx, cy, sourceId, worldPos) {
+  const info = findItem(sourceId);
+  const menu = document.getElementById('ctxMenu');
+  const canGenImg = info.kind === 'asset' || (info.kind === 'upload' && info.item.kind === 'image');
+  menu.innerHTML = `
+    <div class="ctx-title">引用该节点生成</div>
+    ${canGenImg ? `<div class="ctx-item" onclick="spawnDownstream('${sourceId}','image',${worldPos ? worldPos.x : 'null'},${worldPos ? worldPos.y : 'null'})"><span>🖼️ 图片（新资产节点）</span></div>` : ''}
+    <div class="ctx-item" onclick="spawnDownstream('${sourceId}','video',${worldPos ? worldPos.x : 'null'},${worldPos ? worldPos.y : 'null'})"><span>🎬 视频（新建分镜组）</span></div>`;
+  showCtxMenu(cx, cy);
+}
+
+function spawnDownstream(sourceId, kind, wx, wy) {
+  hideCtxMenu();
+  const srcEl = document.querySelector(`[data-node-id="${sourceId}"]`);
+  const worldRect = document.getElementById('canvasWorld').getBoundingClientRect();
+  let x = wx, y = wy;
+  if (x === null || y === null) {
+    // Anti-overlap auto placement to the right!
+    const r = srcEl.getBoundingClientRect();
+    x = (r.right - worldRect.left) / state.zoom + 120;
+    y = (r.top - worldRect.top) / state.zoom - 30;
+    const occupied = [...state.projectAssets, ...curEp().shots].some(g => Math.abs(g.x - x) < 160 && Math.abs(g.y - y) < 100);
+    if (occupied) y += 150;
+  }
+
+  let newItemId;
+  if (kind === 'video') {
+    const num = String(curEp().shots.length + 1).padStart(2, '0');
+    newItemId = 'shot_v_' + Date.now();
+    curEp().shots.push({
+      id: 'shot_' + Date.now(), num, name: '新建分镜组', x: Math.round(x), y: Math.round(y),
+      items: [{
+        id: newItemId, label: '视频节点(1)', status: 'empty', isMain: false,
+        prompt: '', model: 'YOMIO-2.5', mode: '全能参考', duration: '15s', ratio: '16:9 · 高清2K', mentions: []
+      }]
+    });
+  } else {
+    newItemId = 'img_new_' + Date.now();
+    state.projectAssets.push({
+      id: 'asset_' + Date.now(), type: 'character', name: '未命名资产', x: Math.round(x), y: Math.round(y),
+      rows: [{
+        id: 'row_' + Date.now(), name: '基础形象',
+        items: [{ id: newItemId, label: '基础形象', status: 'empty', isFinal: false, prompt: '', model: 'Nano Banana Pro', ratio: '16:9 · 高清2K' }]
+      }]
+    });
+  }
+  curEp().wires.push({ from: sourceId, to: newItemId });
+  state.selectedItemId = newItemId;
+  toast('已自动建立参考连线并打开草稿编辑器（不会自动扣费提交）');
+  renderAll();
+}
+
+function tryConnectWire(fromId, toId) {
+  if (fromId === toId) { toast('不能连接节点自身', 'error'); return; }
+  const src = findItem(fromId);
+  const dst = findItem(toId);
+  if (!isItemValidSource(src)) { toast('上游素材尚未生成或未过审，禁止连线', 'error'); return; }
+  if (!dst || dst.kind === 'upload') { toast('团队上传素材不能作为生成目标节点', 'error'); return; }
+  if (dst.item.mode === '文本生成') { toast('目标节点为文本生成模式，无法连入素材', 'warn'); return; }
+  if (curEp().wires.some(w => w.from === fromId && w.to === toId)) {
+    toast('该素材已在目标节点的参考列表中', 'warn'); return;
+  }
+  if (curEp().wires.some(w => w.from === toId && w.to === fromId)) {
+    toast('检测到循环依赖（A→B→A），已拒绝连接', 'error'); return;
+  }
+  if (dst.item.mode === '首尾帧') {
+    const existing = curEp().wires.filter(w => w.to === toId);
+    if (existing.length >= 2) {
+      toast('首尾帧模式最多连入 2 张图，请先断开一张', 'warn'); return;
+    }
+  }
+  curEp().wires.push({ from: fromId, to: toId });
+  state.selectedItemId = toId;
+  toast('连线成功！已同步添加至底部参考缩略条');
+  renderAll();
+}
+
+function removeWireRef(e, fromId, toId) {
+  e.stopPropagation();
+  curEp().wires = curEp().wires.filter(w => !(w.from === fromId && w.to === toId));
+  toast('已移除参考素材并同步断开画布连线');
+  renderWires();
+  renderPromptDock();
+}
+
+/* ================= Pick Mode & Resource Picker Modal ================= */
+function updatePickUI() {
+  const txt = document.getElementById('pickBannerText');
+  if (txt) txt.textContent = `🎯 在画布中多选素材（已选 ${state.pickSelected.length} 项 · 选完请点击右侧关闭后再生成）`;
+  const sub = document.getElementById('submitGenBtn');
+  if (sub) {
+    sub.classList.toggle('locked', !!state.pickModeFor);
+    sub.title = state.pickModeFor ? '请先关闭顶部画布选择态再提交生成' : '提交生成';
+  }
+}
+function enterPickMode(targetId) {
+  hideCtxMenu();
+  state.pickModeFor = targetId;
+  state.pickSelected = curEp().wires.filter(w => w.to === targetId).map(w => w.from);
+  document.getElementById('canvasStage').classList.add('pick-mode');
+  document.getElementById('pickBanner').classList.add('visible');
+  updatePickUI();
+  renderNodes();
+}
+function exitPickMode() {
+  if (!state.pickModeFor) return;
+  const targetId = state.pickModeFor;
+  const picked = [...state.pickSelected];
+  state.pickModeFor = null;
+  state.pickSelected = [];
+  document.getElementById('canvasStage').classList.remove('pick-mode');
+  document.getElementById('pickBanner').classList.remove('visible');
+  // Sync picked references cleanly
+  curEp().wires = curEp().wires.filter(w => w.to !== targetId);
+  picked.forEach(srcId => curEp().wires.push({ from: srcId, to: targetId }));
+  updatePickUI();
+  toast(`已结束画布多选，共绑定 ${picked.length} 项参考素材，现在可提交生成`);
+  renderAll();
+}
+
+let pickerTargetId = null;
+let pickerSelected = new Set();
+
+function openPickerModal(targetId) {
+  hideCtxMenu();
+  pickerTargetId = targetId;
+  pickerSelected.clear();
+  const grid = document.getElementById('pickerGrid');
+  const candidates = [];
+  state.projectAssets.forEach(a => a.rows.forEach(r => r.items.forEach(it => {
+    if (it.status === 'done') candidates.push({ id: it.id, name: `${a.name}-${r.name}`, kind: a.type, c1: it.c1, c2: it.c2 });
+  })));
+  state.uploads.forEach(u => candidates.push({ id: u.id, name: u.name, kind: u.kind, c1: u.c1 || '#223', c2: u.c2 || '#334', duration: u.duration }));
+
+  grid.innerHTML = candidates.map(c => `
+    <div class="picker-card" data-pid="${c.id}" onclick="togglePickerItem('${c.id}', this)">
+      <div class="lib-thumb">${c.kind === 'audio' ? makeAudioArt(c.duration) : makeArt(c.kind, c.name, c.c1, c.c2)}</div>
+      <div class="lib-name" style="margin-top:6px;color:var(--text-1)">${c.name}</div>
+    </div>`).join('');
+  document.getElementById('pickerCount').textContent = '已选 0 项';
+  document.getElementById('pickerModal').classList.add('open');
+}
+
+function togglePickerItem(id, el) {
+  if (pickerSelected.has(id)) { pickerSelected.delete(id); el.classList.remove('picked'); }
+  else { pickerSelected.add(id); el.classList.add('picked'); }
+  document.getElementById('pickerCount').textContent = `已选 ${pickerSelected.size} 项`;
+}
+function closePickerModal() { document.getElementById('pickerModal').classList.remove('open'); }
+function confirmPickerModal() {
+  pickerSelected.forEach(srcId => tryConnectWire(srcId, pickerTargetId));
+  closePickerModal();
+}
+
+function mockUploadFile() {
+  const id = 'up_new_' + Date.now();
+  state.uploads.push({ id, kind: 'image', name: `参考图_${state.uploads.length + 1}`, status: 'done', c1: '#264653', c2: '#2a9d8f', x: 80, y: 710 });
+  toast('上传完成并已通过审核，已放置到当前画布左侧');
+  renderAll();
+}
+function mockUploadAndBind(targetId) {
+  hideCtxMenu();
+  const id = 'up_new_' + Date.now();
+  state.uploads.push({ id, kind: 'image', name: `本地参考_${state.uploads.length + 1}`, status: 'done', c1: '#264653', c2: '#2a9d8f', x: 80, y: 710 });
+  curEp().wires.push({ from: id, to: targetId });
+  toast('已上传本地参考并自动连线到当前节点');
+  renderAll();
+}
+
+/* ================= Canvas Double-Click Create & Dragging ================= */
+function openCreateMenu(cx, cy, wx, wy) {
+  const menu = document.getElementById('ctxMenu');
+  menu.innerHTML = `
+    <div class="ctx-title">新建节点</div>
+    <div class="ctx-item">
+      <span>🖼️ 图片</span><span>▸</span>
+      <div class="ctx-sub">
+        <div class="ctx-item" onclick="createBlankAsset('character', ${wx}, ${wy})">👤 人物</div>
+        <div class="ctx-item" onclick="createBlankAsset('scene', ${wx}, ${wy})">🏔️ 场景</div>
+        <div class="ctx-item" onclick="createBlankAsset('prop', ${wx}, ${wy})">⚔️ 道具</div>
+      </div>
+    </div>
+    <div class="ctx-item" onclick="createBlankShot(${wx}, ${wy})"><span>🎬 视频（新建分镜组）</span></div>`;
+  showCtxMenu(cx, cy);
+}
+
+function openCreateMenuAtCenter(e) {
+  e.stopPropagation();
+  const wx = Math.round((window.innerWidth / 2 - state.panX) / state.zoom);
+  const wy = Math.round((window.innerHeight / 2 - state.panY) / state.zoom);
+  openCreateMenu(e.clientX - 60, e.clientY - 120, wx, wy);
+}
+
+function createBlankAsset(type, wx, wy) {
+  hideCtxMenu();
+  const itemId = 'img_blank_' + Date.now();
+  const assetId = 'asset_' + Date.now();
+  const rowName = type === 'character' ? '基础形象' : type === 'scene' ? '场景1' : '道具1';
+  const asset = {
+    id: assetId, type, name: '', isDraftUnnamed: true, nameError: false, x: Math.round(wx), y: Math.round(wy),
+    rows: [{
+      id: 'row_' + Date.now(), name: rowName,
+      items: [{ id: itemId, label: rowName, status: 'empty', isFinal: false, prompt: '', model: 'Nano Banana Pro', ratio: '16:9 · 高清2K' }]
+    }]
+  };
+  state.projectAssets.push(asset);
+  state.selectedItemId = itemId;
+  state.editingAssetId = assetId;
+  toast('请直接在节点标题输入名称（回车确认入库，Esc 取消新建）');
+  renderAll();
+}
+
+function createBlankShot(wx, wy) {
+  hideCtxMenu();
+  const num = String(curEp().shots.length + 1).padStart(2, '0');
+  const itemId = 'shot_blank_' + Date.now();
+  curEp().shots.push({
+    id: 'shot_' + Date.now(), num, name: `分镜组 ${num}`, x: Math.round(wx), y: Math.round(wy),
+    items: [{
+      id: itemId, label: '视频节点(1)', status: 'empty', isMain: false,
+      prompt: '', model: 'YOMIO-2.5', mode: '全能参考', duration: '15s', ratio: '16:9 · 高清2K', mentions: []
+    }]
+  });
+  state.selectedItemId = itemId;
+  toast(`已在 ${curEp().title} 新建分镜组 ${num}`);
+  renderAll();
+}
+
+function startInlineRename(e, assetId) {
+  e.stopPropagation();
+  state.editingAssetId = assetId;
+  renderNodes();
+}
+
+function onInlineNameKey(e, assetId) {
+  e.stopPropagation();
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    commitInlineName(assetId, e.target.value);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    const idx = state.projectAssets.findIndex(x => x.id === assetId);
+    const a = state.projectAssets[idx];
+    state.editingAssetId = null;
+    if (a && a.isDraftUnnamed && !(a.name || '').trim()) {
+      state.projectAssets.splice(idx, 1);
+      state.selectedItemId = null;
+      toast('已取消新建未命名资产');
+    }
+    renderAll();
+  }
+}
+
+function commitInlineName(assetId, rawVal) {
+  if (state.editingAssetId !== assetId) return;
+  const a = state.projectAssets.find(x => x.id === assetId);
+  state.editingAssetId = null;
+  if (!a) return;
+  const val = (rawVal || '').trim();
+  if (!val) {
+    a.name = '';
+    a.isDraftUnnamed = true;
+    a.nameError = true;
+    toast('名称为必填项，未命名草稿暂不写入正式资产库', 'warn');
+    renderAll();
+    return;
+  }
+  const dup = state.projectAssets.find(x => x.id !== assetId && !x.isDraftUnnamed && x.name === val);
+  if (dup) {
+    a.nameError = true;
+    state.editingAssetId = assetId;
+    toast(`项目中已存在同名资产「${val}」，请换一个名称`, 'error');
+    renderAll();
+    return;
+  }
+  const wasUnnamed = a.isDraftUnnamed;
+  a.name = val;
+  a.isDraftUnnamed = false;
+  a.nameError = false;
+  toast(wasUnnamed ? `资产「${val}」已建档并同步至全剧资源库` : `已更名为「${val}」（全剧同步更新）`);
+  renderAll();
+}
+
+/* ================= Interactions: Click, Drag, Pan, Zoom ================= */
+function onCardClick(e, itemId) {
+  e.stopPropagation();
+  hideCtxMenu();
+  if (state.pickModeFor) {
+    if (itemId === state.pickModeFor) { toast('不能选择目标节点自身', 'warn'); return; }
+    const src = findItem(itemId);
+    if (!isItemValidSource(src)) { toast('未生成或未过审素材不可选作参考', 'error'); return; }
+    const idx = state.pickSelected.indexOf(itemId);
+    if (idx !== -1) state.pickSelected.splice(idx, 1);
+    else state.pickSelected.push(itemId);
+    updatePickUI();
+    renderNodes();
+    return;
+  }
+  state.selectedItemId = itemId;
+  state.selectedWireIdx = null;
+  renderAll();
+}
+
+let dragState = null;
+
+function startGroupDrag(e, kind, id) {
+  if (state.tool === 'pan' || e.button !== 0) return;
+  e.stopPropagation();
+  let target;
+  if (kind === 'asset') target = state.projectAssets.find(a => a.id === id);
+  else if (kind === 'shot') target = curEp().shots.find(s => s.id === id);
+  else target = state.uploads.find(u => u.id === id);
+  if (!target) return;
+  dragState = { target, startX: e.clientX, startY: e.clientY, origX: target.x, origY: target.y };
+}
+
+let panDrag = null;
+const stage = document.getElementById('canvasStage');
+
+stage.addEventListener('mousedown', (e) => {
+  hideCtxMenu();
+  if (e.target === stage || e.target.id === 'canvasWorld' || e.target.id === 'wiresSvg') {
+    if (state.tool === 'pan' || e.button === 1 || spaceDown) {
+      panDrag = { startX: e.clientX, startY: e.clientY, origPanX: state.panX, origPanY: state.panY };
+    } else {
+      state.selectedItemId = null;
+      state.selectedWireIdx = null;
+      renderAll();
+    }
+  }
+});
+
+stage.addEventListener('dblclick', (e) => {
+  if (e.target === stage || e.target.id === 'canvasWorld' || e.target.id === 'wiresSvg') {
+    const worldRect = document.getElementById('canvasWorld').getBoundingClientRect();
+    const wx = (e.clientX - worldRect.left) / state.zoom;
+    const wy = (e.clientY - worldRect.top) / state.zoom;
+    openCreateMenu(e.clientX, e.clientY, wx, wy);
+  }
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (dragState) {
+    dragState.target.x = dragState.origX + (e.clientX - dragState.startX) / state.zoom;
+    dragState.target.y = dragState.origY + (e.clientY - dragState.startY) / state.zoom;
+    renderNodes();
+    renderWires();
+    renderToolbar();
+  } else if (panDrag) {
+    state.panX = panDrag.origPanX + (e.clientX - panDrag.startX);
+    state.panY = panDrag.origPanY + (e.clientY - panDrag.startY);
+    applyTransform();
+    renderToolbar();
+  } else if (portDrag) {
+    const dist = Math.hypot(e.clientX - portDrag.startX, e.clientY - portDrag.startY);
+    if (dist > 6) {
+      portDrag.moved = true;
+      const worldRect = document.getElementById('canvasWorld').getBoundingClientRect();
+      const cur = { x: (e.clientX - worldRect.left) / state.zoom, y: (e.clientY - worldRect.top) / state.zoom };
+      renderWires();
+      const svg = document.getElementById('wiresSvg');
+      const d = portDrag.side === 'right' ? makeBezier(portDrag.p1, cur) : makeBezier(cur, portDrag.p1);
+      svg.insertAdjacentHTML('beforeend', `<path class="wire-temp" d="${d}" />`);
+    }
+  }
+});
+
+window.addEventListener('mouseup', (e) => {
+  if (portDrag && portDrag.moved) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const card = el && el.closest('[data-node-id]');
+    if (card) {
+      const hitId = card.dataset.nodeId;
+      if (portDrag.side === 'right') tryConnectWire(portDrag.fromId, hitId);
+      else tryConnectWire(hitId, portDrag.fromId);
+    } else if (portDrag.side === 'right') {
+      const worldRect = document.getElementById('canvasWorld').getBoundingClientRect();
+      const wx = (e.clientX - worldRect.left) / state.zoom;
+      const wy = (e.clientY - worldRect.top) / state.zoom;
+      openRightPortCreateMenu(e.clientX, e.clientY, portDrag.fromId, { x: wx, y: wy });
+    } else {
+      openRefAddMenu(e, portDrag.fromId);
+    }
+    renderWires();
+  }
+  dragState = null;
+  panDrag = null;
+  setTimeout(() => { portDrag = null; }, 20);
+});
+
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const delta = e.deltaY < 0 ? 0.08 : -0.08;
+  setZoom(state.zoom + delta);
+}, { passive: false });
+
+let spaceDown = false;
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { spaceDown = true; stage.classList.add('pan-mode'); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedWireIdx !== null) deleteSelectedWire();
+  if (e.key === 'Escape') { hideCtxMenu(); exitPickMode(); }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') { spaceDown = false; if (state.tool !== 'pan') stage.classList.remove('pan-mode'); }
+});
+
+/* ================= Misc Controls ================= */
+function setZoom(z) {
+  state.zoom = Math.max(0.3, Math.min(1.8, Math.round(z * 100) / 100));
+  applyTransform();
+  renderToolbar();
+}
+function fitViewport() {
+  state.zoom = 0.85; state.panX = 290; state.panY = 40;
+  applyTransform(); renderToolbar();
+}
+function setTool(t) {
+  state.tool = t;
+  document.getElementById('toolSelect').classList.toggle('active', t === 'select');
+  document.getElementById('toolPan').classList.toggle('active', t === 'pan');
+  stage.classList.toggle('pan-mode', t === 'pan');
+}
+function setViewMode(m) {
+  state.viewMode = m;
+  state.expandedRows = {};
+  document.getElementById('viewAll').classList.toggle('active', m === 'all');
+  document.getElementById('viewFinal').classList.toggle('active', m === 'final');
+  toast(m === 'final'
+    ? '已切至「仅看定稿·主选」：折叠过程废稿，无手动定稿的行自动以最新有效图兜底'
+    : '已切回「全部版本」平铺视图');
+  renderAll();
+}
+function toggleRowExpand(e, key) {
+  e.stopPropagation();
+  state.expandedRows[key] = !state.expandedRows[key];
+  renderAll();
+}
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  sb.classList.toggle('collapsed');
+  document.getElementById('sidebarExpandBtn').classList.toggle('visible', sb.classList.contains('collapsed'));
+}
+function switchSidebarTab(tab) {
+  state.sidebarTab = tab;
+  document.querySelectorAll('.sidebar-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
+  renderSidebar();
+}
+function setLibFilter(f) {
+  state.libFilter = f;
+  document.querySelectorAll('.filter-pill').forEach(el => el.classList.toggle('active', el.dataset.filter === f));
+  renderSidebar();
+}
+function focusItem(id) {
+  state.selectedItemId = id;
+  renderAll();
+  const el = document.querySelector(`[data-node-id="${id}"]`);
+  if (el) {
+    el.style.transition = 'transform .2s';
+    el.style.transform = 'scale(1.04)';
+    setTimeout(() => el.style.transform = '', 240);
+  }
+}
+function toggleEpMenu() { document.getElementById('epMenu').classList.toggle('open'); }
+function switchEpisode(epKey) {
+  state.episode = epKey;
+  document.getElementById('epLabel').textContent = `剧集：${curEp().title}`;
+  document.getElementById('epMenu').classList.remove('open');
+  document.querySelectorAll('#epMenu .dropdown-item').forEach(i => i.classList.toggle('active', i.dataset.ep === epKey));
+  state.selectedItemId = curEp().shots[0]?.items[0]?.id || null;
+  state.selectedWireIdx = null;
+  toast(`已切换至 ${curEp().title}：全剧资产保持同步，分镜组与提示词池已切为本集`);
+  renderAll();
+}
+
+function showCtxMenu(x, y) {
+  const menu = document.getElementById('ctxMenu');
+  menu.style.left = Math.min(x, window.innerWidth - 200) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 160) + 'px';
+  menu.classList.add('open');
+}
+function hideCtxMenu() { document.getElementById('ctxMenu').classList.remove('open'); }
+
+/* ================= Continuous Playback Modal ================= */
+let playIdx = 0;
+function openPlayModal() {
+  playIdx = 0;
+  renderPlayModal();
+  document.getElementById('playModal').classList.add('open');
+}
+function closePlayModal() { document.getElementById('playModal').classList.remove('open'); }
+function stepPlay(dir) {
+  const len = curEp().shots.length;
+  playIdx = (playIdx + dir + len) % len;
+  renderPlayModal();
+}
+function renderPlayModal() {
+  const shots = curEp().shots;
+  const playable = shots.filter(s => s.items.some(i => i.status === 'done')).length;
+  document.getElementById('playModalTitle').textContent = `连续播放（${curEp().title}） · 共 ${shots.length} 组 · 可播放 ${playable} 组 · 缺失 ${shots.length - playable} 组`;
+  const listEl = document.getElementById('playShotList');
+  listEl.innerHTML = shots.map((s, idx) => {
+    const main = s.items.find(i => i.isMain) || s.items.find(i => i.status === 'done');
+    const tag = main
+      ? (main.isMain ? `<span style="color:var(--green);font-size:11px">★ 主选</span>` : `<span style="color:var(--text-2);font-size:11px">默认</span>`)
+      : `<span style="color:var(--text-3);font-size:11px">无成片</span>`;
+    return `
+      <div class="dropdown-item ${idx === playIdx ? 'active' : ''}" onclick="playIdx=${idx};renderPlayModal()">
+        <span>${s.num} ${s.name}</span>${tag}
+      </div>`;
+  }).join('');
+
+  const cur = shots[playIdx];
+  const vid = cur.items.find(i => i.isMain) || cur.items.find(i => i.status === 'done');
+  document.getElementById('playStage').innerHTML = vid
+    ? makeArt('video', `${cur.num} ${cur.name} · ${vid.label}`, vid.c1, vid.c2)
+    : `<div style="color:var(--text-3)">该分镜组尚未生成可用视频（连播将自动跳过）</div>`;
+}
+
+renderAll();
+</script>
+</body>
+</html>
